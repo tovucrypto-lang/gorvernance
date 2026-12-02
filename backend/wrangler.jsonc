@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "building-governance-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    "API_PREFIX": "/v1",
+    "BACKUP_RETENTION_DAYS": "30"
+  },
+  "r2_buckets": [
+    { "binding": "ATTACHMENTS", "bucket_name": "building-governance-attachments" },
+    { "binding": "BACKUPS", "bucket_name": "building-governance-backups" }
+  ],
+  "triggers": { "crons": ["0 2 * * *"] }
+}
+

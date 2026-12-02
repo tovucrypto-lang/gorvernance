@@ -1,0 +1,15 @@
+.DS_Store
+.tooling/
+.gradle/
+.idea/
+*.iml
+app/.gradle/
+app/local.properties
+app/secrets.properties
+app/app/build/
+backend/node_modules/
+backend/.wrangler/
+backend/.dev.vars
+backend/.dev.vars.*
+backend/dist/
+
