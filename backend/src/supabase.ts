@@ -1,12 +1,17 @@
 import { ApiError } from "./errors";
 import type { AuthenticatedUser, Env } from "./types";
 
+function doFetch(env: Env, input: string, init?: RequestInit): Promise<Response> {
+  const fn = env.INTERNAL_FETCH ?? fetch;
+  return fn(input, init);
+}
+
 export async function authenticate(env: Env, accessToken: string): Promise<AuthenticatedUser> {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
     throw new ApiError(503, "backend_not_configured", "Backend chưa được cấu hình Supabase.");
   }
 
-  const response = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+  const response = await doFetch(env, `${env.SUPABASE_URL}/auth/v1/user`, {
     headers: {
       apikey: env.SUPABASE_ANON_KEY,
       authorization: `Bearer ${accessToken}`,
@@ -25,7 +30,7 @@ export async function supabaseRest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
+  const response = await doFetch(env, `${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
       apikey: env.SUPABASE_ANON_KEY,
@@ -62,7 +67,7 @@ export async function supabaseAdminRpc<T>(env: Env, functionName: string, body: 
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     throw new ApiError(503, "privileged_backend_not_configured", "Backend chưa cấu hình tác vụ quản trị an toàn.");
   }
-  const response = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/${functionName}`, {
+  const response = await doFetch(env, `${env.SUPABASE_URL}/rest/v1/rpc/${functionName}`, {
     method: "POST",
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
@@ -86,7 +91,7 @@ export async function supabaseServiceRest<T>(env: Env, path: string, init: Reque
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     throw new ApiError(503, "privileged_backend_not_configured", "Backend chưa cấu hình tác vụ dữ liệu an toàn.");
   }
-  const response = await fetch(`${env.SUPABASE_URL}/rest/v1/${path}`, {
+  const response = await doFetch(env, `${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
@@ -104,4 +109,3 @@ export async function supabaseServiceRest<T>(env: Env, path: string, init: Reque
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
 }
-

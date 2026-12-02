@@ -1,9 +1,11 @@
-package com.buildinggovernance.app
+package com.buildinggovernance.app.data
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.buildinggovernance.app.BuildConfig
+import com.buildinggovernance.app.model.AuthSession
 import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -23,10 +25,12 @@ class SessionStore(context: Context) {
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
             val decoded = cipher.doFinal(Base64.decode(payload, Base64.NO_WRAP)).toString(Charsets.UTF_8)
             val value = JSONObject(decoded)
+            val useSandbox = BuildConfig.ALLOW_LOCAL_TEST && value.optBoolean("useInAppSandbox", false)
             AuthSession(
                 accessToken = value.getString("accessToken"),
                 refreshToken = value.getString("refreshToken"),
                 expiresAt = value.getLong("expiresAt"),
+                useInAppSandbox = useSandbox,
             )
         } catch (_: Exception) {
             clear()
@@ -41,6 +45,7 @@ class SessionStore(context: Context) {
             .put("accessToken", session.accessToken)
             .put("refreshToken", session.refreshToken)
             .put("expiresAt", session.expiresAt)
+            .put("useInAppSandbox", BuildConfig.ALLOW_LOCAL_TEST && session.useInAppSandbox)
             .toString()
             .toByteArray(Charsets.UTF_8)
         val encrypted = cipher.doFinal(plainText)
@@ -72,4 +77,3 @@ class SessionStore(context: Context) {
         return generator.generateKey()
     }
 }
-

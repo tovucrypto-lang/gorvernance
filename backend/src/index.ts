@@ -7,6 +7,7 @@ import type { AuthenticatedUser, Env, PermissionAction, WorkspaceMembership, Wor
 
 const modules = new Set(["building", "finance", "tasks", "operations", "inspection", "dashboard", "attachments", "backups"]);
 const actions = new Set<PermissionAction>(["view", "create", "update", "delete", "export"]);
+const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface RequestContext {
   accessToken: string;
@@ -40,6 +41,12 @@ async function context(request: Request, env: Env): Promise<RequestContext> {
   return { accessToken, user };
 }
 
+function validateWorkspaceId(workspaceId: string): void {
+  if (!uuidRegex.test(workspaceId)) {
+    throw new ApiError(400, "invalid_workspace_id", "Mã workspace không hợp lệ.");
+  }
+}
+
 async function listMyWorkspaces(env: Env, accessToken: string, user: AuthenticatedUser) {
   const rows = await supabaseRest<Array<WorkspaceMembership & { workspace: { id: string; name: string; timezone: string } }>>(
     env,
@@ -50,12 +57,33 @@ async function listMyWorkspaces(env: Env, accessToken: string, user: Authenticat
       order: "joined_at.asc",
     }, "workspace_id,role,status,workspace:workspaces(id,name,timezone)"),
   );
-  return rows.map(({ workspace_id, role, workspace }) => ({ ...workspace, id: workspace.id || workspace_id, role }));
+
+  return Promise.all(rows.map(async ({ workspace_id, role, workspace }) => {
+    const id = workspace?.id || workspace_id;
+    let permissions: Array<{ module: string; action: string; allowed: boolean }> = [];
+    if (role === "owner" || role === "admin") {
+      permissions = Array.from(modules).flatMap((module) =>
+        Array.from(actions).map((action) => ({ module, action, allowed: true })),
+      );
+    } else {
+      permissions = await supabaseRest<Array<{ module: string; action: string; allowed: boolean }>>(
+        env,
+        accessToken,
+        queryPath("role_permissions", {
+          workspace_id: `eq.${id}`,
+          role: `eq.${role}`,
+          order: "module.asc,action.asc",
+        }, "module,action,allowed"),
+      );
+    }
+    return { ...workspace, id, role, permissions };
+  }));
 }
 
 async function routeApi(request: Request, env: Env, url: URL): Promise<Response> {
   const method = request.method.toUpperCase();
   const path = url.pathname.replace(/\/+$/, "") || "/";
+
   if (path === "/v1/me" && method === "GET") {
     const auth = await context(request, env);
     return json({ user: auth.user, workspaces: await listMyWorkspaces(env, auth.accessToken, auth.user) });
@@ -77,21 +105,21 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
 
   const memberList = path.match(/^\/v1\/workspaces\/([^/]+)\/members$/);
   if (memberList && method === "GET") {
+    validateWorkspaceId(memberList[1]);
     const auth = await context(request, env);
     await requireAdmin(env, auth.accessToken, auth.user, memberList[1]);
     const members = await supabaseRest<unknown[]>(
       env,
       auth.accessToken,
-      queryPath("workspace_members", {
-        workspace_id: `eq.${memberList[1]}`,
-        order: "joined_at.asc",
-      }, "user_id,role,status,joined_at,invited_by"),
+      "rpc/list_workspace_members",
+      { method: "POST", body: JSON.stringify({ p_workspace_id: memberList[1] }) },
     );
-    return json({ members });
+    return json({ members: Array.isArray(members) ? members : [] });
   }
 
   const memberItem = path.match(/^\/v1\/workspaces\/([^/]+)\/members\/([^/]+)$/);
   if (memberItem && method === "PATCH") {
+    validateWorkspaceId(memberItem[1]);
     const auth = await context(request, env);
     const admin = await requireAdmin(env, auth.accessToken, auth.user, memberItem[1]);
     const body = await readJson<{ role?: WorkspaceRole; status?: "active" | "suspended" }>(request);
@@ -127,6 +155,7 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
 
   const permissionsPath = path.match(/^\/v1\/workspaces\/([^/]+)\/permissions$/);
   if (permissionsPath && method === "GET") {
+    validateWorkspaceId(permissionsPath[1]);
     const auth = await context(request, env);
     await requireAdmin(env, auth.accessToken, auth.user, permissionsPath[1]);
     const permissions = await supabaseRest<unknown[]>(
@@ -140,6 +169,7 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
     return json({ permissions });
   }
   if (permissionsPath && method === "PUT") {
+    validateWorkspaceId(permissionsPath[1]);
     const auth = await context(request, env);
     await requireAdmin(env, auth.accessToken, auth.user, permissionsPath[1]);
     const body = await readJson<{ permissions?: Array<{ role: string; module: string; action: string; allowed: boolean }> }>(request);
@@ -170,6 +200,7 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
 
   const invitePath = path.match(/^\/v1\/workspaces\/([^/]+)\/invitations$/);
   if (invitePath && method === "GET") {
+    validateWorkspaceId(invitePath[1]);
     const auth = await context(request, env);
     await requireAdmin(env, auth.accessToken, auth.user, invitePath[1]);
     const invitations = await supabaseRest<unknown[]>(
@@ -183,6 +214,7 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
     return json({ invitations });
   }
   if (invitePath && method === "POST") {
+    validateWorkspaceId(invitePath[1]);
     const auth = await context(request, env);
     const admin = await requireAdmin(env, auth.accessToken, auth.user, invitePath[1]);
     const body = await readJson<{ role?: string; expiresInDays?: number }>(request);
@@ -214,6 +246,7 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
 
   const inviteItem = path.match(/^\/v1\/workspaces\/([^/]+)\/invitations\/([^/]+)$/);
   if (inviteItem && method === "PATCH") {
+    validateWorkspaceId(inviteItem[1]);
     const auth = await context(request, env);
     await requireAdmin(env, auth.accessToken, auth.user, inviteItem[1]);
     const body = await readJson<{ status?: string }>(request);
@@ -233,38 +266,49 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
     return json({ revoked: true });
   }
 
-  const domainPath = path.match(/^\/v1\/workspaces\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/);
-  if (domainPath) {
+  // Match all nested workspace routes including 4-segment storage & inspection routes.
+  const workspaceRoute = path.match(/^\/v1\/workspaces\/([^/]+)\/(.+)$/);
+  if (workspaceRoute) {
+    const workspaceId = workspaceRoute[1];
+    validateWorkspaceId(workspaceId);
     const auth = await context(request, env);
+
     const storageResponse = await handleStorageRoute({
-      request, url, env, accessToken: auth.accessToken, user: auth.user, workspaceId: domainPath[1],
-    });
-    if (storageResponse) return storageResponse;
-    const response = await handleDomainRoute({
       request,
       url,
       env,
       accessToken: auth.accessToken,
       user: auth.user,
-      workspaceId: domainPath[1],
+      workspaceId,
     });
-    if (response) return response;
-  }
+    if (storageResponse) return storageResponse;
 
-  const protectedWorkspace = path.match(/^\/v1\/workspaces\/([^/]+)\/([^/]+)(?:\/.*)?$/);
-  if (protectedWorkspace) {
-    const auth = await context(request, env);
-    const module = protectedWorkspace[2];
-    const action: PermissionAction = method === "GET" ? "view" : method === "POST" ? "create" : method === "DELETE" ? "delete" : "update";
-    await requirePermission(env, auth.accessToken, auth.user, protectedWorkspace[1], module, action);
-    throw new ApiError(501, "module_not_implemented", "API nghiệp vụ này chưa được triển khai.");
+    const domainResponse = await handleDomainRoute({
+      request,
+      url,
+      env,
+      accessToken: auth.accessToken,
+      user: auth.user,
+      workspaceId,
+    });
+    if (domainResponse) return domainResponse;
+
+    const firstSegment = workspaceRoute[2].split("/")[0];
+    if (modules.has(firstSegment)) {
+      const action: PermissionAction = method === "GET" ? "view" : method === "POST" ? "create" : method === "DELETE" ? "delete" : "update";
+      await requirePermission(env, auth.accessToken, auth.user, workspaceId, firstSegment, action);
+      throw new ApiError(501, "module_not_implemented", "API nghiệp vụ này chưa được triển khai.");
+    }
   }
 
   throw new ApiError(404, "route_not_found", "Không tìm thấy API.");
 }
 
 function corsHeaders(request: Request, env: Env): Headers {
-  const headers = new Headers({ "access-control-allow-headers": "authorization, content-type, apikey, x-file-name, if-match", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS" });
+  const headers = new Headers({
+    "access-control-allow-headers": "authorization, content-type, apikey, x-file-name, x-related-entity-type, x-related-entity-id, if-match",
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+  });
   const origin = request.headers.get("origin");
   const allowed = env.CORS_ALLOWED_ORIGINS?.split(",").map((value) => value.trim()) ?? [];
   if (origin && allowed.includes(origin)) {
@@ -289,7 +333,7 @@ export default {
         }
         const body = await readJson<{ ownerUserId?: string; workspaceName?: string }>(request);
         if (!body || typeof body.ownerUserId !== "string" || typeof body.workspaceName !== "string" ||
-            !/^[0-9a-f-]{36}$/i.test(body.ownerUserId) || body.workspaceName.trim().length < 1 || body.workspaceName.trim().length > 120) {
+            !uuidRegex.test(body.ownerUserId) || body.workspaceName.trim().length < 1 || body.workspaceName.trim().length > 120) {
           throw new ApiError(400, "invalid_bootstrap", "Cần user ID hợp lệ và tên workspace từ 1 đến 120 ký tự.");
         }
         const workspaceId = await supabaseAdminRpc<string>(env, "bootstrap_initial_owner", {
@@ -322,4 +366,3 @@ export default {
     await runScheduledBackups(env);
   },
 };
-

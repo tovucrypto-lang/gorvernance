@@ -6,10 +6,13 @@
 app/.gradle/
 app/local.properties
 app/secrets.properties
+app/build/
 app/app/build/
 backend/node_modules/
 backend/.wrangler/
 backend/.dev.vars
 backend/.dev.vars.*
 backend/dist/
+backend/.local-test-data/
+backend/.test-dist/
 

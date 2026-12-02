@@ -39,7 +39,17 @@ type StoredAttachment = {
 const maxAttachmentBytes = 10 * 1024 * 1024;
 const maxSnapshotBytes = 50 * 1024 * 1024;
 const allowedContentTypes = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
-const relatedEntityTables: Record<string, string> = { task: "tasks", issue: "issues" };
+const relatedEntityTables: Record<string, string> = {
+  task: "tasks",
+  issue: "issues",
+  apartment: "apartments",
+  asset: "assets",
+  maintenance: "maintenance_records",
+  inspection: "inspections",
+  draft: "quick_capture_drafts",
+  transaction: "fund_transactions",
+  maintenance_spending: "maintenance_spending",
+};
 const metadataFields = "id,workspace_id,initiated_by,status,checksum_sha256,size_bytes,schema_version,error_code,created_at,completed_at";
 
 async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string> {
@@ -119,7 +129,8 @@ async function performBackup(env: Env, workspaceId: string, actorId: string): Pr
       p_workspace_id: workspaceId,
       p_actor_id: actorId,
     });
-    if (snapshot.workspaceId !== workspaceId || snapshot.schemaVersion !== 1 || !snapshot.tables || typeof snapshot.tables !== "object") {
+    const schemaVersion = Number(snapshot.schemaVersion ?? 0);
+    if (snapshot.workspaceId !== workspaceId || (schemaVersion !== 1 && schemaVersion !== 2) || !snapshot.tables || typeof snapshot.tables !== "object") {
       throw new ApiError(500, "backup_snapshot_invalid", "Backend tạo ra bản sao lưu không hợp lệ.");
     }
     const tables = snapshot.tables as Record<string, unknown>;
@@ -159,7 +170,7 @@ async function performBackup(env: Env, workspaceId: string, actorId: string): Pr
         object_key: snapshotKey,
         checksum_sha256: snapshotChecksum,
         size_bytes: sizeBytes,
-        schema_version: 1,
+        schema_version: schemaVersion,
         completed_at: new Date().toISOString(),
         error_code: null,
       }),
@@ -212,7 +223,7 @@ async function uploadAttachment(context: StorageContext): Promise<Response> {
     const table = relatedEntityTables[relatedEntityType];
     if (!table || !/^[0-9a-f-]{36}$/i.test(relatedEntityId)) throw new ApiError(400, "invalid_attachment_relation", "Bản ghi liên kết không được hỗ trợ.");
     const related = await supabaseRest<Array<{ id: string }>>(context.env, context.accessToken, queryPath(table, {
-      id: `eq.${relatedEntityId}`, workspace_id: `eq.${context.workspaceId}`, limit: "1",
+      id: `eq.${relatedEntityId}`, workspace_id: `eq.${context.workspaceId}`, deleted_at: "is.null", limit: "1",
     }, "id"));
     if (!related[0]) throw new ApiError(404, "attachment_relation_not_found", "Không tìm thấy bản ghi trong workspace hiện tại.");
   }
@@ -266,6 +277,26 @@ async function downloadAttachment(context: StorageContext, attachmentId: string)
   return new Response(body, { headers });
 }
 
+async function deleteAttachment(context: StorageContext, attachmentId: string): Promise<Response> {
+  await requirePermission(context.env, context.accessToken, context.user, context.workspaceId, "attachments", "delete");
+  const version = context.request.headers.get("if-match")?.replace(/^"|"$/g, "");
+  if (!version || Number.isNaN(Date.parse(version))) {
+    throw new ApiError(428, "version_required", "Cần gửi If-Match với phiên bản updated_at hiện tại.");
+  }
+  const rows = await supabaseRest<Array<{ id: string }>>(context.env, context.accessToken, queryPath("attachments", {
+    workspace_id: `eq.${context.workspaceId}`,
+    id: `eq.${attachmentId}`,
+    deleted_at: "is.null",
+    updated_at: `eq.${version}`,
+  }), {
+    method: "PATCH",
+    headers: { prefer: "return=representation" },
+    body: JSON.stringify({ deleted_at: new Date().toISOString() }),
+  });
+  if (rows.length === 0) throw new ApiError(409, "stale_update", "Tệp đã thay đổi hoặc không còn tồn tại.");
+  return json({ deleted: true, id: rows[0].id });
+}
+
 async function restoreBackup(context: StorageContext, backupId: string): Promise<Response> {
   await requireAdmin(context.env, context.accessToken, context.user, context.workspaceId);
   const body = await readJson<{ confirm?: boolean }>(context.request);
@@ -282,7 +313,8 @@ async function restoreBackup(context: StorageContext, backupId: string): Promise
   let snapshot: Record<string, unknown>;
   try { snapshot = JSON.parse(new TextDecoder().decode(snapshotBytes)) as Record<string, unknown>; }
   catch { throw new ApiError(422, "backup_json_invalid", "Nội dung bản sao lưu không hợp lệ."); }
-  if (snapshot.workspaceId !== context.workspaceId || snapshot.schemaVersion !== job.schema_version || snapshot.schemaVersion !== 1) {
+  const ver = Number(snapshot.schemaVersion ?? 0);
+  if (snapshot.workspaceId !== context.workspaceId || ver !== job.schema_version || (ver !== 1 && ver !== 2)) {
     throw new ApiError(422, "backup_workspace_mismatch", "Bản sao lưu không thuộc workspace hiện tại hoặc không tương thích.");
   }
   const tables = snapshot.tables as Record<string, unknown> | undefined;
@@ -340,15 +372,15 @@ async function restoreBackup(context: StorageContext, backupId: string): Promise
 }
 
 export async function handleStorageRoute(context: StorageContext): Promise<Response | null> {
-  const urlPath = context.url.pathname;
+  const urlPath = context.url.pathname.replace(/\/+$/, "") || "/";
   const attachmentContent = urlPath.match(/^\/v1\/workspaces\/([^/]+)\/attachments\/([0-9a-f-]{36})\/content$/i);
-  if (attachmentContent && context.request.method === "GET") return downloadAttachment(context, attachmentContent[2]);
+  if (attachmentContent && context.request.method.toUpperCase() === "GET") return downloadAttachment(context, attachmentContent[2]);
 
   const backupRestore = urlPath.match(/^\/v1\/workspaces\/([^/]+)\/backups\/([0-9a-f-]{36})\/restore$/i);
-  if (backupRestore && context.request.method === "POST") return restoreBackup(context, backupRestore[2]);
+  if (backupRestore && context.request.method.toUpperCase() === "POST") return restoreBackup(context, backupRestore[2]);
 
   const backupDownload = urlPath.match(/^\/v1\/workspaces\/([^/]+)\/backups\/([0-9a-f-]{36})\/download$/i);
-  if (backupDownload && context.request.method === "GET") {
+  if (backupDownload && context.request.method.toUpperCase() === "GET") {
     await requireAdmin(context.env, context.accessToken, context.user, context.workspaceId);
     const jobs = await supabaseServiceRest<BackupJob[]>(context.env, queryPath("backup_jobs", {
       id: `eq.${backupDownload[2]}`, workspace_id: `eq.${context.workspaceId}`, status: "eq.completed", limit: "1",
@@ -374,6 +406,10 @@ export async function handleStorageRoute(context: StorageContext): Promise<Respo
   const method = context.request.method.toUpperCase();
   if (resource === "attachments") {
     if (method === "POST" && !id) return uploadAttachment(context);
+    if (method === "DELETE" && id) {
+      if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(400, "invalid_id", "Mã tệp không hợp lệ.");
+      return deleteAttachment(context, id);
+    }
     if (method === "GET") {
       await requirePermission(context.env, context.accessToken, context.user, context.workspaceId, "attachments", "view");
       const filters: Record<string, string> = { workspace_id: `eq.${context.workspaceId}`, deleted_at: "is.null", order: "created_at.desc", limit: "100" };
@@ -381,7 +417,10 @@ export async function handleStorageRoute(context: StorageContext): Promise<Respo
       const relatedEntityType = context.url.searchParams.get("related_entity_type");
       const relatedEntityId = context.url.searchParams.get("related_entity_id");
       if (relatedEntityType && relatedEntityId) {
-        filters.related_entity_type = `eq.${relatedEntityType}`;
+        if (!relatedEntityTables[relatedEntityType.toLowerCase()] || !/^[0-9a-f-]{36}$/i.test(relatedEntityId)) {
+          throw new ApiError(400, "invalid_attachment_relation", "Tham số liên kết tệp không hợp lệ.");
+        }
+        filters.related_entity_type = `eq.${relatedEntityType.toLowerCase()}`;
         filters.related_entity_id = `eq.${relatedEntityId}`;
       }
       const rows = await supabaseRest<Array<Record<string, unknown>>>(context.env, context.accessToken, queryPath("attachments", filters,
@@ -389,7 +428,7 @@ export async function handleStorageRoute(context: StorageContext): Promise<Respo
       if (id && !rows[0]) throw new ApiError(404, "attachment_not_found", "Không tìm thấy tệp đính kèm.");
       return json(id ? { attachment: rows[0] } : { attachments: rows });
     }
-    throw new ApiError(405, "method_not_allowed", "Tệp đính kèm chỉ hỗ trợ đọc, tải lên và tải xuống.");
+    throw new ApiError(405, "method_not_allowed", "Tệp đính kèm hỗ trợ đọc, tải lên, tải xuống và xóa mềm.");
   }
 
   await requireAdmin(context.env, context.accessToken, context.user, context.workspaceId);

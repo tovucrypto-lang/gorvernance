@@ -8,6 +8,8 @@ export interface Env {
   BACKUP_RETENTION_DAYS?: string;
   ATTACHMENTS: R2BucketLike;
   BACKUPS: R2BucketLike;
+  /** Optional fetch implementation injected by local test server or automated tests. */
+  INTERNAL_FETCH?: typeof fetch;
 }
 
 export interface R2ObjectLike {
@@ -53,4 +55,3 @@ export interface WorkspaceMembership {
   role: WorkspaceRole;
   status: "active" | "suspended";
 }
-
