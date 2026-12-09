@@ -31,10 +31,22 @@ const resources: Record<string, Resource> = {
   towers: {
     table: "towers",
     module: "building",
-    fields: ["code", "total_floors", "apartment_floors", "basement_floors", "residential_area_sqm", "service_area_sqm", "community_area_sqm", "notes"],
+    fields: [
+      "code", "total_floors", "service_floors", "apartment_floors", "basement_floors",
+      "apartments_per_floor",
+      "residential_area_sqm", "service_area_sqm", "rented_service_area_sqm",
+      "community_area_sqm", "community_room_status",
+      "community_tenant_name", "community_tenant_phone",
+      "community_rent_from_month", "community_rent_to_month", "community_rent_price",
+      "community_event_name", "community_booker_apartment_id",
+      "community_booker_name", "community_booker_apartment_code",
+      "community_event_date", "community_booked_date",
+      "notes",
+    ],
     required: ["code", "total_floors"],
-    integers: ["total_floors", "apartment_floors", "basement_floors"],
-    numbers: ["residential_area_sqm", "service_area_sqm", "community_area_sqm"],
+    integers: ["total_floors", "service_floors", "apartment_floors", "basement_floors", "apartments_per_floor", "community_rent_price"],
+    numbers: ["residential_area_sqm", "service_area_sqm", "rented_service_area_sqm", "community_area_sqm"],
+    enums: { community_room_status: ["free", "rented", "scheduled"] },
   },
   floors: {
     table: "floors",
@@ -46,9 +58,9 @@ const resources: Record<string, Resource> = {
   stacks: {
     table: "apartment_stacks",
     module: "building",
-    fields: ["tower_id", "stack_number", "apartment_type", "area_sqm", "layout_object_key", "notes"],
+    fields: ["tower_id", "stack_number", "apartment_type", "bathroom_count", "area_sqm", "layout_object_key", "notes"],
     required: ["tower_id", "stack_number"],
-    integers: ["stack_number"],
+    integers: ["stack_number", "bathroom_count"],
     numbers: ["area_sqm"],
   },
   apartments: {
@@ -56,14 +68,20 @@ const resources: Record<string, Resource> = {
     module: "building",
     fields: [
       "tower_id", "floor_id", "stack_id", "apartment_number", "status",
-      "apartment_type_override", "area_sqm_override", "contact_name",
-      "contact_phone", "contact_email", "contact_notes", "handover_date", "notes",
+      "apartment_type_override", "bathroom_count_override", "area_sqm_override", "contact_name",
+      "contact_phone", "contact_email", "contact_notes",
+      "tenant_name", "tenant_phone", "tenant_email",
+      "handover_date", "notes",
     ],
     required: ["tower_id", "floor_id", "apartment_number"],
-    integers: ["apartment_number"],
+    integers: ["apartment_number", "bathroom_count_override"],
     numbers: ["area_sqm_override"],
     enums: { status: ["not_handed_over", "owner_occupied", "rented", "vacant", "unknown"] },
-    exportColumns: ["apartment_code", "status", "effective_apartment_type", "effective_area_sqm", "contact_name", "contact_phone", "handover_date", "notes"],
+    exportColumns: [
+      "apartment_code", "status", "effective_apartment_type", "effective_bathroom_count",
+      "effective_area_sqm", "contact_name", "contact_phone", "tenant_name", "tenant_phone",
+      "handover_date", "notes",
+    ],
   },
   "board-members": {
     table: "management_board_members",
@@ -101,11 +119,11 @@ const resources: Record<string, Resource> = {
   transactions: {
     table: "fund_transactions",
     module: "finance",
-    fields: ["fund_id", "transaction_type", "amount", "transaction_date", "source_or_purpose", "category", "description", "notes"],
+    fields: ["fund_id", "transaction_type", "amount", "transaction_date", "source_or_purpose", "counterparty", "status", "category", "description", "notes"],
     required: ["fund_id", "transaction_type", "amount", "transaction_date", "source_or_purpose"],
     integers: ["amount"],
-    enums: { transaction_type: ["income", "expense"] },
-    exportColumns: ["transaction_date", "transaction_type", "amount", "source_or_purpose", "category", "description", "notes"],
+    enums: { transaction_type: ["income", "expense"], status: ["completed", "pending", "cancelled"] },
+    exportColumns: ["transaction_date", "transaction_type", "status", "amount", "source_or_purpose", "counterparty", "category", "description", "notes"],
   },
   tasks: {
     table: "tasks",
@@ -267,6 +285,12 @@ function cleanPayload(
   if (typeof payload.amount === "number" && payload.amount <= 0) {
     throw new ApiError(422, "invalid_amount", "Số tiền phải lớn hơn 0.");
   }
+  if (typeof payload.bathroom_count === "number" && (payload.bathroom_count < 0 || payload.bathroom_count > 20)) {
+    throw new ApiError(422, "invalid_bathroom_count", "Số nhà vệ sinh phải từ 0 đến 20.");
+  }
+  if (typeof payload.bathroom_count_override === "number" && (payload.bathroom_count_override < 0 || payload.bathroom_count_override > 20)) {
+    throw new ApiError(422, "invalid_bathroom_count", "Số nhà vệ sinh phải từ 0 đến 20.");
+  }
   if (typeof payload.start_date === "string" && payload.start_date && !isIsoDate(payload.start_date)) {
     throw new ApiError(422, "invalid_date", "Ngày bắt đầu phải theo định dạng YYYY-MM-DD.");
   }
@@ -275,6 +299,18 @@ function cleanPayload(
   }
   if (typeof payload.start_date === "string" && typeof payload.due_date === "string" && payload.due_date < payload.start_date) {
     throw new ApiError(422, "invalid_date_range", "Hạn hoàn thành không thể trước ngày bắt đầu.");
+  }
+  if (typeof payload.community_event_date === "string" && payload.community_event_date && !isIsoDate(payload.community_event_date)) {
+    throw new ApiError(422, "invalid_date", "Ngày diễn ra sự kiện phải theo định dạng YYYY-MM-DD.");
+  }
+  if (typeof payload.community_booked_date === "string" && payload.community_booked_date && !isIsoDate(payload.community_booked_date)) {
+    throw new ApiError(422, "invalid_date", "Ngày đặt lịch phải theo định dạng YYYY-MM-DD.");
+  }
+  if (typeof payload.community_rent_from_month === "string" && payload.community_rent_from_month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.community_rent_from_month)) {
+    throw new ApiError(422, "invalid_month", "Tháng bắt đầu thuê phải theo định dạng YYYY-MM.");
+  }
+  if (typeof payload.community_rent_to_month === "string" && payload.community_rent_to_month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(payload.community_rent_to_month)) {
+    throw new ApiError(422, "invalid_month", "Tháng kết thúc thuê phải theo định dạng YYYY-MM.");
   }
   if (validateApartmentContact && (payload.status === "owner_occupied" || payload.status === "rented")) {
     if (!String(payload.contact_name ?? "").trim() || !String(payload.contact_phone ?? "").trim()) {
@@ -298,7 +334,7 @@ function filtersFor(workspaceId: string, resource: string, search: URLSearchPara
     funds: ["kind"],
     "maintenance-limits": ["year"],
     "maintenance-spending": ["status", "tower_id"],
-    transactions: ["fund_id", "transaction_type", "category"],
+    transactions: ["fund_id", "transaction_type", "status", "category"],
     tasks: ["status", "priority", "assigned_to", "category", "related_issue_id", "related_asset_id"],
     systems: ["status", "category"],
     assets: ["system_id", "status"],
@@ -310,21 +346,86 @@ function filtersFor(workspaceId: string, resource: string, search: URLSearchPara
     if (value) filters[key] = `eq.${value}`;
   }
   if (resource === "apartments" && search.get("q")) {
-    filters.apartment_code = `ilike.*${search.get("q")!.replace(/[%,]/g, "")}*`;
+    const needle = search.get("q")!.replace(/[%(),*]/g, "").trim();
+    if (needle) {
+      filters.or = `(apartment_code.ilike.*${needle}*,contact_name.ilike.*${needle}*,tenant_name.ilike.*${needle}*)`;
+    }
   }
+  const maxLimit = resource === "apartments" || resource === "floors" ? 2000 : 200;
   const requestedLimit = Number(search.get("limit") ?? "100");
-  filters.limit = String(Number.isInteger(requestedLimit) ? Math.max(1, Math.min(200, requestedLimit)) : 100);
+  filters.limit = String(Number.isInteger(requestedLimit) ? Math.max(1, Math.min(maxLimit, requestedLimit)) : 100);
   if (search.get("offset")) {
     const offset = Number(search.get("offset"));
     if (Number.isInteger(offset) && offset >= 0) filters.offset = String(offset);
   }
   if (resource === "tasks") filters.order = "due_date.asc.nullslast,created_at.desc";
+  else if (resource === "transactions") filters.order = "transaction_date.desc,created_at.desc";
+  else if (resource === "maintenance-spending") filters.order = "spending_date.desc,created_at.desc";
+  else if (resource === "floors") filters.order = "floor_number.asc";
+  else if (resource === "apartments") filters.order = "apartment_code.asc";
+  else if (resource === "stacks") filters.order = "stack_number.asc";
+  else if (resource === "towers") filters.order = "code.asc";
   else filters.order = "created_at.desc";
   return filters;
 }
 
 async function requireDomainPermission(context: DomainContext, module: string, action: PermissionAction) {
   return requirePermission(context.env, context.accessToken, context.user, context.workspaceId, module, action);
+}
+
+async function enrichAndValidateTowerPayload(
+  context: DomainContext,
+  payload: Record<string, unknown>,
+  existing?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const merged = { ...(existing ?? {}), ...payload };
+  const serviceArea = merged.service_area_sqm;
+  const rentedService = merged.rented_service_area_sqm;
+  if (typeof serviceArea === "number" && typeof rentedService === "number" && rentedService > serviceArea) {
+    throw new ApiError(422, "invalid_service_area", "Diện tích dịch vụ đã cho thuê không được vượt quá tổng diện tích dịch vụ.");
+  }
+
+  const roomStatus = String(merged.community_room_status ?? "free");
+  if (roomStatus === "rented") {
+    const tenantName = String(merged.community_tenant_name ?? "").trim();
+    const tenantPhone = String(merged.community_tenant_phone ?? "").trim();
+    const fromMonth = String(merged.community_rent_from_month ?? "").trim();
+    const toMonth = String(merged.community_rent_to_month ?? "").trim();
+    const price = merged.community_rent_price;
+    if (!tenantName || !tenantPhone || !fromMonth || !toMonth || typeof price !== "number" || price <= 0) {
+      throw new ApiError(422, "community_rent_required", "Khi cho thuê phòng cộng đồng cần nhập tên, SĐT người thuê, từ tháng, đến tháng và giá thuê > 0.");
+    }
+    if (toMonth < fromMonth) {
+      throw new ApiError(422, "invalid_month_range", "Tháng kết thúc thuê không được trước tháng bắt đầu.");
+    }
+  } else if (roomStatus === "scheduled") {
+    const aptId = merged.community_booker_apartment_id;
+    if (typeof aptId === "string" && aptId.trim()) {
+      validateId(aptId.trim());
+      const aptRows = await supabaseRest<Array<Record<string, unknown>>>(context.env, context.accessToken, queryPath("apartments", {
+        workspace_id: `eq.${context.workspaceId}`, id: `eq.${aptId.trim()}`, deleted_at: "is.null", limit: "1",
+      }));
+      const apt = aptRows[0];
+      if (!apt) throw new ApiError(422, "invalid_apartment", "Không tìm thấy căn hộ người đặt trong tòa nhà.");
+      payload.community_booker_apartment_id = apt.id;
+      payload.community_booker_apartment_code = apt.apartment_code;
+      const aptContact = String(apt.contact_name ?? "").trim();
+      if (!String(payload.community_booker_name ?? "").trim() && aptContact) {
+        payload.community_booker_name = aptContact;
+      }
+      merged.community_booker_apartment_code = apt.apartment_code;
+      merged.community_booker_name = payload.community_booker_name ?? merged.community_booker_name;
+    }
+    const eventName = String(merged.community_event_name ?? "").trim();
+    const bookerName = String(merged.community_booker_name ?? "").trim();
+    const bookerApt = String(merged.community_booker_apartment_code ?? "").trim();
+    const eventDate = String(merged.community_event_date ?? "").trim();
+    const bookedDate = String(merged.community_booked_date ?? "").trim();
+    if (!eventName || !bookerName || !bookerApt || !eventDate || !bookedDate) {
+      throw new ApiError(422, "community_schedule_required", "Khi đặt lịch phòng cộng đồng cần nhập tên sự kiện, căn hộ/người đặt, ngày diễn ra và ngày đặt.");
+    }
+  }
+  return payload;
 }
 
 async function updateRow(context: DomainContext, table: string, id: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -347,6 +448,7 @@ async function enrichApartments(context: DomainContext, apartments: Array<Record
     return apartments.map((apartment) => ({
       ...apartment,
       effective_apartment_type: apartment.apartment_type_override ?? null,
+      effective_bathroom_count: apartment.bathroom_count_override ?? null,
       effective_area_sqm: apartment.area_sqm_override ?? null,
     }));
   }
@@ -359,6 +461,7 @@ async function enrichApartments(context: DomainContext, apartments: Array<Record
     return {
       ...apartment,
       effective_apartment_type: apartment.apartment_type_override ?? stack?.apartment_type ?? null,
+      effective_bathroom_count: apartment.bathroom_count_override ?? stack?.bathroom_count ?? null,
       effective_area_sqm: apartment.area_sqm_override ?? stack?.area_sqm ?? null,
     };
   });
@@ -947,7 +1050,7 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
   }
 
   if (resourceName === "building" && suffixSegments.length === 1) {
-    await requireDomainPermission(context, "building", method === "GET" ? "view" : method === "POST" ? "create" : "update");
+    const actor = await requireDomainPermission(context, "building", method === "GET" ? "view" : method === "POST" ? "create" : "update");
     if (method === "GET") {
       const rows = await supabaseRest<Array<Record<string, unknown>>>(context.env, context.accessToken, queryPath("building_profile", {
         workspace_id: `eq.${context.workspaceId}`, deleted_at: "is.null", limit: "1",
@@ -955,6 +1058,9 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
       return json({ building: rows[0] ?? null });
     }
     if (method === "PUT" || method === "PATCH") {
+      if (!actor.is_system_admin && actor.role !== "owner") {
+        throw new ApiError(403, "admin_required", "Chỉ tài khoản Admin mới được cập nhật thông tin vận hành và chung cư.");
+      }
       const body = await readJson(context.request);
       const payload = cleanPayload(body, profileFields, method === "PUT" ? ["name"] : [], {
         integers: ["total_floors", "basement_floors"],
@@ -1012,7 +1118,7 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
     if (!def || !def.exportColumns) return null;
     await requireDomainPermission(context, def.module, "export");
     const filters = filtersFor(context.workspaceId, resourceName, context.url.searchParams);
-    filters.limit = "200";
+    filters.limit = resourceName === "apartments" ? "2000" : "200";
     let rows = await supabaseRest<Array<Record<string, unknown>>>(context.env, context.accessToken, queryPath(def.table, filters));
     if (resourceName === "apartments") rows = await enrichApartments(context, rows);
     if (resourceName === "tasks") rows = enrichTasksWithOverdue(rows);
@@ -1046,9 +1152,19 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
       if (!itemId) {
         const hasContact = context.url.searchParams.get("has_contact");
         if (hasContact === "true") {
-          rows = rows.filter((apt) => Boolean(String(apt.contact_name ?? "").trim() || String(apt.contact_phone ?? "").trim()));
+          rows = rows.filter((apt) => Boolean(
+            String(apt.contact_name ?? "").trim() ||
+            String(apt.contact_phone ?? "").trim() ||
+            String(apt.tenant_name ?? "").trim() ||
+            String(apt.tenant_phone ?? "").trim(),
+          ));
         } else if (hasContact === "false") {
-          rows = rows.filter((apt) => !String(apt.contact_name ?? "").trim() && !String(apt.contact_phone ?? "").trim());
+          rows = rows.filter((apt) =>
+            !String(apt.contact_name ?? "").trim() &&
+            !String(apt.contact_phone ?? "").trim() &&
+            !String(apt.tenant_name ?? "").trim() &&
+            !String(apt.tenant_phone ?? "").trim(),
+          );
         }
         const aptType = context.url.searchParams.get("apartment_type")?.trim();
         if (aptType) {
@@ -1071,6 +1187,11 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
       throw new ApiError(405, "create_not_allowed", "Tài nguyên này được hệ thống khởi tạo cố định.");
     }
     const payload = cleanPayload(await readJson(context.request), definition.fields, definition.required, definition);
+    if (resourceName === "towers") {
+      if (payload.rented_service_area_sqm === undefined) payload.rented_service_area_sqm = 0;
+      if (payload.community_room_status === undefined) payload.community_room_status = "free";
+      await enrichAndValidateTowerPayload(context, payload);
+    }
     if (resourceName === "apartments" && payload.status === undefined) payload.status = "unknown";
     if (resourceName === "tasks" && payload.status === undefined) payload.status = "todo";
     if (resourceName === "tasks" && payload.priority === undefined) payload.priority = "medium";
@@ -1097,6 +1218,15 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
     validateId(itemId);
     const payload = cleanPayload(await readJson(context.request), definition.fields, [], definition, false);
     if (Object.keys(payload).length === 0) throw new ApiError(400, "empty_update", "Không có trường nào để cập nhật.");
+
+    if (resourceName === "towers") {
+      const existingRows = await supabaseRest<Array<Record<string, unknown>>>(context.env, context.accessToken, queryPath("towers", {
+        workspace_id: `eq.${context.workspaceId}`, id: `eq.${itemId}`, deleted_at: "is.null", limit: "1",
+      }));
+      const existing = existingRows[0];
+      if (!existing) throw new ApiError(404, "record_not_found", "Không tìm thấy tòa nhà.");
+      await enrichAndValidateTowerPayload(context, payload, existing);
+    }
 
     if (resourceName === "apartments" && (payload.status === "owner_occupied" || payload.status === "rented")) {
       const existingRows = await supabaseRest<Array<Record<string, unknown>>>(context.env, context.accessToken, queryPath("apartments", {
@@ -1130,7 +1260,21 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
       throw new ApiError(405, "delete_not_allowed", "Không được phép xóa tài nguyên cố định này.");
     }
     validateId(itemId);
-    const record = await updateRow(context, definition.table, itemId, { deleted_at: new Date().toISOString() });
+    const deletedAt = new Date().toISOString();
+    const record = await updateRow(context, definition.table, itemId, { deleted_at: deletedAt });
+    if (resourceName === "towers") {
+      await Promise.all([
+        supabaseRest(context.env, context.accessToken, queryPath("apartments", {
+          workspace_id: `eq.${context.workspaceId}`, tower_id: `eq.${itemId}`, deleted_at: "is.null",
+        }), { method: "PATCH", body: JSON.stringify({ deleted_at: deletedAt }) }),
+        supabaseRest(context.env, context.accessToken, queryPath("floors", {
+          workspace_id: `eq.${context.workspaceId}`, tower_id: `eq.${itemId}`, deleted_at: "is.null",
+        }), { method: "PATCH", body: JSON.stringify({ deleted_at: deletedAt }) }),
+        supabaseRest(context.env, context.accessToken, queryPath("apartment_stacks", {
+          workspace_id: `eq.${context.workspaceId}`, tower_id: `eq.${itemId}`, deleted_at: "is.null",
+        }), { method: "PATCH", body: JSON.stringify({ deleted_at: deletedAt }) }),
+      ]);
+    }
     return json({ deleted: true, id: record.id });
   }
 

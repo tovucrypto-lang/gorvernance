@@ -6,14 +6,27 @@ import androidx.lifecycle.viewModelScope
 import com.buildinggovernance.app.BuildConfig
 import com.buildinggovernance.app.data.AppBackend
 import com.buildinggovernance.app.data.BackendFailure
+import com.buildinggovernance.app.data.BiometricCredential
 import com.buildinggovernance.app.data.HttpAppBackend
 import com.buildinggovernance.app.data.LocalTestBackend
 import com.buildinggovernance.app.data.SessionStore
 import com.buildinggovernance.app.model.AuthSession
 import com.buildinggovernance.app.model.CatalogItem
+import com.buildinggovernance.app.model.FundItem
+import com.buildinggovernance.app.model.FundTransaction
+import com.buildinggovernance.app.model.IssueItem
+import com.buildinggovernance.app.model.MaintenanceRecord
+import com.buildinggovernance.app.model.MaintenanceSpending
 import com.buildinggovernance.app.model.MeResponse
+import com.buildinggovernance.app.model.TaskItem
+import com.buildinggovernance.app.model.TechnicalSystem
+import com.buildinggovernance.app.model.UserProfile
 import com.buildinggovernance.app.model.WorkspaceInfo
 import com.buildinggovernance.app.model.WorkspaceMember
+import com.buildinggovernance.app.ui.components.HomeWallpaperSettings
+import com.buildinggovernance.app.ui.components.SystemFormatRegistry
+import com.buildinggovernance.app.ui.components.SystemFormatSettings
+import com.buildinggovernance.app.ui.components.cleanupUnusedWallpaperFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,14 +34,51 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class MainTab { Home, Building, Finance, Operations, More }
+enum class MainTab { Home, Building, Finance, Operations, Admin }
 
 sealed class OverlayDestination {
     data object None : OverlayDestination()
-    data object Tasks : OverlayDestination()
+    data class FloorApartments(
+        val towerId: String,
+        val towerCode: String,
+        val floorId: String,
+        val floorNumber: Int,
+    ) : OverlayDestination()
+    data class TowerDetail(val towerId: String) : OverlayDestination()
+    data class ApartmentForm(
+        val apartmentId: String? = null,
+        val towerId: String = "",
+        val floorId: String? = null,
+    ) : OverlayDestination()
+    data class Tasks(val includeMaintenance: Boolean = false) : OverlayDestination()
+    data object TaskCreate : OverlayDestination()
+    data class TaskEdit(val task: TaskItem) : OverlayDestination()
+    data object AccountSettings : OverlayDestination()
+    data object HomeWallpaperSettings : OverlayDestination()
+    data object ChangePassword : OverlayDestination()
+    data object AdminBuildingInfo : OverlayDestination()
+    data object AdminSystemFormat : OverlayDestination()
+    data class FinanceFundDetail(val fundKind: String) : OverlayDestination()
+    data class FundTransactionCreate(val fund: FundItem) : OverlayDestination()
+    data class FundTransactionEdit(val fund: FundItem, val transaction: FundTransaction) : OverlayDestination()
+    data object FinanceMaintenanceDetail : OverlayDestination()
+    data class MaintenanceSpendingList(val year: Int) : OverlayDestination()
+    data class MaintenanceSpendingCreate(val year: Int) : OverlayDestination()
+    data class MaintenanceSpendingEdit(val year: Int, val spending: MaintenanceSpending) : OverlayDestination()
+    data object OperationsSystems : OverlayDestination()
+    data object SystemCreate : OverlayDestination()
+    data class SystemEdit(val system: TechnicalSystem) : OverlayDestination()
+    data object OperationsMaintenance : OverlayDestination()
+    data class MaintenanceCreate(val defaultSystemId: String = "") : OverlayDestination()
+    data class MaintenanceEdit(val record: MaintenanceRecord) : OverlayDestination()
+    data object OperationsIssues : OverlayDestination()
+    data object IssueCreate : OverlayDestination()
+    data class IssueEdit(val issue: IssueItem) : OverlayDestination()
     data class QuickCapture(val initialType: String = "task") : OverlayDestination()
     data class Attachments(val entityType: String? = null, val entityId: String? = null, val label: String? = null) : OverlayDestination()
     data object AdminMembers : OverlayDestination()
+    data object AdminMemberAdd : OverlayDestination()
+    data object AdminPermissionsMatrix : OverlayDestination()
     data object AdminCatalogs : OverlayDestination()
     data object AdminAudit : OverlayDestination()
     data object AdminBackup : OverlayDestination()
@@ -41,8 +91,14 @@ data class AppUiState(
     val profileError: String? = null,
     val currentTab: MainTab = MainTab.Home,
     val overlay: OverlayDestination = OverlayDestination.None,
+    val overlayBackStack: List<OverlayDestination> = emptyList(),
+    val selectedBuildingTowerId: String = "",
+    val transientNotice: String? = null,
     val catalogs: List<CatalogItem> = emptyList(),
     val assignees: List<WorkspaceMember> = emptyList(),
+    val biometricCredential: BiometricCredential? = null,
+    val formatSettings: SystemFormatSettings = SystemFormatSettings(),
+    val homeWallpaper: HomeWallpaperSettings = HomeWallpaperSettings(),
 ) {
     val activeWorkspace: WorkspaceInfo? get() = me?.workspaces?.firstOrNull()
     val workspaceId: String get() = activeWorkspace?.id.orEmpty()
@@ -52,8 +108,20 @@ data class AppUiState(
 class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val sessionStore = SessionStore(application.applicationContext)
     private val httpBackend = HttpAppBackend()
+    private var inMemoryPassword: String? = null
 
-    private val _uiState = MutableStateFlow(AppUiState(session = sessionStore.read()))
+    private val _uiState = MutableStateFlow(
+        run {
+            val savedFormat = sessionStore.readFormatSettings()
+            SystemFormatRegistry.update(savedFormat)
+            AppUiState(
+                session = sessionStore.read(),
+                biometricCredential = sessionStore.readBiometricCredential(),
+                formatSettings = savedFormat,
+                homeWallpaper = sessionStore.readHomeWallpaperSettings(),
+            )
+        },
+    )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     val backend: AppBackend
@@ -68,27 +136,193 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun onAuthenticated(newSession: AuthSession) {
+    fun onAuthenticated(newSession: AuthSession, loginEmail: String? = null, loginPassword: String? = null) {
+        inMemoryPassword = loginPassword
         sessionStore.save(newSession)
-        _uiState.value = AppUiState(session = newSession, loadingProfile = true)
+        val existingBio = sessionStore.readBiometricCredential()
+        val updatedBio = if (
+            existingBio != null &&
+            loginEmail != null &&
+            loginPassword != null &&
+            existingBio.email.equals(loginEmail.trim(), ignoreCase = true)
+        ) {
+            existingBio.copy(password = loginPassword, useInAppSandbox = newSession.useInAppSandbox).also {
+                sessionStore.saveBiometricCredential(it)
+            }
+        } else {
+            existingBio
+        }
+        _uiState.value = AppUiState(
+            session = newSession,
+            loadingProfile = true,
+            biometricCredential = updatedBio,
+            formatSettings = _uiState.value.formatSettings,
+            homeWallpaper = _uiState.value.homeWallpaper,
+        )
         loadProfile()
     }
 
     fun signOut() {
+        inMemoryPassword = null
         sessionStore.clear()
-        _uiState.value = AppUiState(session = null)
+        _uiState.value = AppUiState(
+            session = null,
+            biometricCredential = sessionStore.readBiometricCredential(),
+            formatSettings = _uiState.value.formatSettings,
+            homeWallpaper = _uiState.value.homeWallpaper,
+        )
+    }
+
+    fun updateFormatSettings(settings: SystemFormatSettings) {
+        val normalized = settings.copy(
+            dateFormat = settings.dateFormat.ifBlank { com.buildinggovernance.app.ui.components.SystemDateFormat.DD_MM_YYYY.pattern },
+            currencyUnit = settings.currencyUnit.trim().ifBlank { "VND" },
+            decimalPlaces = settings.decimalPlaces.coerceIn(0, 2),
+        )
+        sessionStore.saveFormatSettings(normalized)
+        SystemFormatRegistry.update(normalized)
+        _uiState.value = _uiState.value.copy(formatSettings = normalized)
+    }
+
+    fun updateHomeWallpaper(settings: HomeWallpaperSettings) {
+        sessionStore.saveHomeWallpaperSettings(settings)
+        val normalized = sessionStore.readHomeWallpaperSettings()
+        val keep = if (normalized.isCustomPhoto) setOf(normalized.customImagePath) else emptySet()
+        cleanupUnusedWallpaperFiles(getApplication(), keepPaths = keep)
+        _uiState.value = _uiState.value.copy(homeWallpaper = normalized)
+    }
+
+    fun resetHomeWallpaper() {
+        val defaults = HomeWallpaperSettings()
+        sessionStore.saveHomeWallpaperSettings(defaults)
+        cleanupUnusedWallpaperFiles(getApplication(), keepPaths = emptySet())
+        _uiState.value = _uiState.value.copy(homeWallpaper = defaults)
+    }
+
+    fun needsPasswordForBiometric(): Boolean = inMemoryPassword.isNullOrBlank()
+
+    fun isBiometricEnabledForCurrentUser(): Boolean {
+        val bio = _uiState.value.biometricCredential ?: return false
+        val email = _uiState.value.me?.user?.email.orEmpty()
+        return email.isNotBlank() &&
+            bio.email.equals(email, ignoreCase = true) &&
+            bio.useInAppSandbox == _uiState.value.isInAppSandbox
+    }
+
+    suspend fun enableBiometricLogin(confirmedPassword: String? = null) {
+        val state = _uiState.value
+        val email = state.me?.user?.email.orEmpty()
+        if (email.isBlank()) throw BackendFailure(400, "Không xác định được tài khoản đang đăng nhập.")
+        val passwordToUse = confirmedPassword?.ifBlank { null } ?: inMemoryPassword
+            ?: throw BackendFailure(400, "Cần nhập mật khẩu để liên kết TouchID/FaceID.")
+        val useSandbox = state.isInAppSandbox
+        if (!confirmedPassword.isNullOrBlank()) {
+            withContext(Dispatchers.IO) { backendFor(useSandbox).signIn(email, passwordToUse) }
+        }
+        inMemoryPassword = passwordToUse
+        val displayName = state.me?.user?.displayName?.ifBlank { null }
+            ?: state.assignees.firstOrNull { it.userId == state.me?.user?.id }?.displayName.orEmpty()
+        val cred = BiometricCredential(
+            email = email,
+            password = passwordToUse,
+            displayName = displayName,
+            useInAppSandbox = useSandbox,
+        )
+        sessionStore.saveBiometricCredential(cred)
+        _uiState.value = _uiState.value.copy(biometricCredential = cred)
+    }
+
+    fun disableBiometricLogin() {
+        sessionStore.clearBiometricCredential()
+        _uiState.value = _uiState.value.copy(biometricCredential = null)
+    }
+
+    suspend fun updateMyProfile(
+        displayName: String? = null,
+        phone: String? = null,
+        avatarUrl: String? = null,
+        clearAvatar: Boolean = false,
+    ): UserProfile {
+        val updated = runAuthed { token, api ->
+            api.updateMyProfile(token, displayName = displayName, phone = phone, avatarUrl = avatarUrl, clearAvatar = clearAvatar)
+        }
+        val currentMe = _uiState.value.me
+        if (currentMe != null) {
+            _uiState.value = _uiState.value.copy(
+                me = currentMe.copy(
+                    user = updated.copy(
+                        email = updated.email.ifBlank { currentMe.user.email },
+                        displayName = updated.displayName.ifBlank { currentMe.user.displayName },
+                        phone = if (phone != null) updated.phone else updated.phone.ifBlank { currentMe.user.phone },
+                        avatarUrl = if (clearAvatar) "" else updated.avatarUrl.ifBlank { currentMe.user.avatarUrl },
+                    ),
+                ),
+            )
+        }
+        val bio = sessionStore.readBiometricCredential()
+        if (bio != null && bio.email.equals(updated.email, ignoreCase = true) && updated.displayName.isNotBlank()) {
+            val nextBio = bio.copy(displayName = updated.displayName)
+            sessionStore.saveBiometricCredential(nextBio)
+            _uiState.value = _uiState.value.copy(biometricCredential = nextBio)
+        }
+        refreshAssignees()
+        return updated
+    }
+
+    suspend fun changePassword(currentPassword: String, newPassword: String) {
+        runAuthed { token, api -> api.changePassword(token, currentPassword, newPassword) }
+        inMemoryPassword = newPassword
+        val email = _uiState.value.me?.user?.email.orEmpty()
+        val bio = sessionStore.readBiometricCredential()
+        if (bio != null && email.isNotBlank() && bio.email.equals(email, ignoreCase = true)) {
+            val updatedBio = bio.copy(password = newPassword)
+            sessionStore.saveBiometricCredential(updatedBio)
+            _uiState.value = _uiState.value.copy(biometricCredential = updatedBio)
+        }
     }
 
     fun selectTab(tab: MainTab) {
-        _uiState.value = _uiState.value.copy(currentTab = tab, overlay = OverlayDestination.None)
+        _uiState.value = _uiState.value.copy(
+            currentTab = tab,
+            overlay = OverlayDestination.None,
+            overlayBackStack = emptyList(),
+        )
+    }
+
+    fun selectBuildingTower(towerId: String) {
+        _uiState.value = _uiState.value.copy(selectedBuildingTowerId = towerId)
+    }
+
+    fun postNotice(message: String) {
+        _uiState.value = _uiState.value.copy(transientNotice = message)
+    }
+
+    fun clearNotice() {
+        if (_uiState.value.transientNotice != null) {
+            _uiState.value = _uiState.value.copy(transientNotice = null)
+        }
     }
 
     fun openOverlay(destination: OverlayDestination) {
-        _uiState.value = _uiState.value.copy(overlay = destination)
+        val current = _uiState.value.overlay
+        val nextStack = if (current != OverlayDestination.None && current != destination) {
+            _uiState.value.overlayBackStack + current
+        } else {
+            _uiState.value.overlayBackStack
+        }
+        _uiState.value = _uiState.value.copy(overlay = destination, overlayBackStack = nextStack)
     }
 
     fun closeOverlay() {
-        _uiState.value = _uiState.value.copy(overlay = OverlayDestination.None)
+        val stack = _uiState.value.overlayBackStack
+        if (stack.isNotEmpty()) {
+            _uiState.value = _uiState.value.copy(
+                overlay = stack.last(),
+                overlayBackStack = stack.dropLast(1),
+            )
+        } else {
+            _uiState.value = _uiState.value.copy(overlay = OverlayDestination.None)
+        }
     }
 
     fun can(module: String, action: String): Boolean =

@@ -17,13 +17,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buildinggovernance.app.BuildConfig
 import com.buildinggovernance.app.data.LocalTestBackend
 import com.buildinggovernance.app.model.AuthSession
 import com.buildinggovernance.app.ui.AppUiState
 import com.buildinggovernance.app.ui.AppViewModel
+import com.buildinggovernance.app.ui.components.AppIcons
 import com.buildinggovernance.app.ui.components.ErrorBanner
+import com.buildinggovernance.app.ui.components.checkBiometricAvailability
+import com.buildinggovernance.app.ui.components.launchBiometricPrompt
 import com.buildinggovernance.app.ui.theme.BrandMutedText
+import com.buildinggovernance.app.ui.theme.BrandPrimary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -31,6 +36,10 @@ import kotlinx.coroutines.withContext
 @Composable
 fun LoginScreen(viewModel: AppViewModel) {
     val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val biometricCred = uiState.biometricCredential
+    val biometricAvailability = remember(context) { checkBiometricAvailability(context) }
+
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var invitationCode by remember { mutableStateOf("") }
@@ -48,14 +57,14 @@ fun LoginScreen(viewModel: AppViewModel) {
             try {
                 if (!creatingAccount) {
                     val session: AuthSession = withContext(Dispatchers.IO) { api.signIn(email, password) }
-                    viewModel.onAuthenticated(session)
+                    viewModel.onAuthenticated(session, loginEmail = email, loginPassword = password)
                 } else {
                     val created = withContext(Dispatchers.IO) { api.createAccount(email, password) }
                     if (created == null) {
                         error = "Tài khoản đã được tạo. Hãy xác nhận email, đăng nhập rồi nhập mã mời."
                     } else {
                         withContext(Dispatchers.IO) { api.acceptInvitation(created.accessToken, invitationCode) }
-                        viewModel.onAuthenticated(created)
+                        viewModel.onAuthenticated(created, loginEmail = email, loginPassword = password)
                     }
                 }
             } catch (failure: Exception) {
@@ -66,9 +75,35 @@ fun LoginScreen(viewModel: AppViewModel) {
         }
     }
 
+    fun executeBiometricLogin() {
+        val cred = biometricCred ?: return
+        launchBiometricPrompt(
+            context = context,
+            title = "Đăng nhập Building Governance",
+            subtitle = cred.displayName.ifBlank { cred.email },
+            onSuccess = {
+                isSubmitting = true
+                error = null
+                val api = viewModel.backendFor(cred.useInAppSandbox)
+                scope.launch {
+                    try {
+                        val session = withContext(Dispatchers.IO) { api.signIn(cred.email, cred.password) }
+                        viewModel.onAuthenticated(session, loginEmail = cred.email, loginPassword = cred.password)
+                    } catch (failure: Exception) {
+                        error = failure.message ?: "Đăng nhập bằng TouchID/FaceID thất bại. Vui lòng dùng mật khẩu."
+                    } finally {
+                        isSubmitting = false
+                    }
+                }
+            },
+            onError = { error = it },
+        )
+    }
+
+    var pendingAction by remember { mutableStateOf("password") }
     val localNetLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            executeLogin()
+            if (pendingAction == "biometric") executeBiometricLogin() else executeLogin()
         } else {
             error = "Cần cấp quyền Mạng cục bộ (Local Network) trên Android 17 để kết nối tới Local Test Server."
         }
@@ -114,10 +149,10 @@ fun LoginScreen(viewModel: AppViewModel) {
                     @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
-                            "Owner" to "owner@bqt.local",
-                            "Admin" to "admin@bqt.local",
-                            "Editor" to "editor@bqt.local",
-                            "Viewer" to "viewer@bqt.local",
+                            "Admin (Trưởng ban)" to "owner@bqt.local",
+                            "Phó ban" to "admin@bqt.local",
+                            "Thành viên (Kỹ thuật)" to "editor@bqt.local",
+                            "Thành viên (Xem)" to "viewer@bqt.local",
                             "Chưa vào WS" to "outsider@bqt.local",
                         ).forEach { (label, mail) ->
                             AssistChip(
@@ -175,6 +210,7 @@ fun LoginScreen(viewModel: AppViewModel) {
                     Build.VERSION.SDK_INT >= 37 &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
                 if (needsLocalNetPerm) {
+                    pendingAction = "password"
                     localNetLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
                 } else {
                     executeLogin()
@@ -186,6 +222,34 @@ fun LoginScreen(viewModel: AppViewModel) {
                 CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             } else {
                 Text(if (creatingAccount) "Tạo tài khoản và tham gia" else "Đăng nhập")
+            }
+        }
+        if (!creatingAccount && biometricCred != null && biometricAvailability.canAuthenticate) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                enabled = !isSubmitting,
+                onClick = {
+                    val needsLocalNetPerm = BuildConfig.ALLOW_LOCAL_TEST &&
+                        !biometricCred.useInAppSandbox &&
+                        Build.VERSION.SDK_INT >= 37 &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+                    if (needsLocalNetPerm) {
+                        pendingAction = "biometric"
+                        localNetLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                    } else {
+                        executeBiometricLogin()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    AppIcons.Fingerprint,
+                    contentDescription = null,
+                    tint = BrandPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("TouchID/FaceID · ${biometricCred.displayName.ifBlank { biometricCred.email }}")
             }
         }
         TextButton(onClick = { creatingAccount = !creatingAccount; error = null }) {

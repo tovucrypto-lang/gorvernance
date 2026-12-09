@@ -13,6 +13,9 @@ data class AuthSession(
 data class UserProfile(
     val id: String,
     val email: String,
+    val displayName: String = "",
+    val phone: String = "",
+    val avatarUrl: String = "",
 )
 
 data class PermissionRule(
@@ -22,17 +25,47 @@ data class PermissionRule(
     val allowed: Boolean,
 )
 
+val DEFAULT_PERMISSION_ROLES = listOf("Trưởng ban", "Phó ban", "Thành viên")
+val PERMISSION_MODULES = listOf("building", "finance", "tasks", "operations", "inspection", "dashboard", "attachments", "backups")
+val PERMISSION_ACTIONS = listOf("view", "create", "update", "delete", "export")
+
+fun normalizePermissionRole(raw: String): String = when (raw.trim().lowercase()) {
+    "owner", "trưởng ban", "truong_ban" -> "Trưởng ban"
+    "admin", "phó ban", "pho_ban" -> "Phó ban"
+    "editor", "viewer", "member", "thành viên", "thanh_vien" -> "Thành viên"
+    else -> raw.trim()
+}
+
+fun defaultAllowedForRole(role: String, action: String): Boolean = when (role) {
+    "Trưởng ban", "owner" -> true
+    "Phó ban", "admin" -> true
+    "Thành viên", "editor" -> action in listOf("view", "create", "update")
+    "viewer", "Chỉ xem" -> action == "view"
+    else -> false
+}
+
 data class WorkspaceInfo(
     val id: String,
     val name: String,
     val timezone: String,
     val role: String,
+    val boardPosition: String = "",
+    val isSystemAdmin: Boolean = false,
     val permissions: List<PermissionRule>,
 ) {
-    val isAdmin: Boolean get() = role == "owner" || role == "admin"
+    val resolvedBoardPosition: String
+        get() = boardPosition.ifBlank {
+            when (role) {
+                "owner" -> "Trưởng ban"
+                "admin" -> "Phó ban"
+                else -> "Thành viên"
+            }
+        }
+
+    val isAdmin: Boolean get() = isSystemAdmin
 
     fun can(module: String, action: String): Boolean {
-        if (isAdmin) return true
+        if (isSystemAdmin || role == "owner") return true
         return permissions.firstOrNull { it.module == module && it.action == action }?.allowed ?: false
     }
 }
@@ -49,8 +82,21 @@ data class WorkspaceMember(
     val role: String,
     val status: String,
     val joinedAt: String,
+    val phone: String = "",
+    val avatarUrl: String = "",
+    val boardPosition: String = "",
+    val isSystemAdmin: Boolean = false,
+    val apartmentCode: String = "",
 ) {
     val label: String get() = displayName.ifBlank { email.ifBlank { userId.take(8) + "…" } }
+    val resolvedBoardPosition: String
+        get() = boardPosition.ifBlank {
+            when (role) {
+                "owner" -> "Trưởng ban"
+                "admin" -> "Phó ban"
+                else -> "Thành viên"
+            }
+        }
 }
 
 data class WorkspaceInvite(
@@ -58,6 +104,9 @@ data class WorkspaceInvite(
     val role: String,
     val status: String,
     val expiresAt: String,
+    val email: String = "",
+    val phone: String = "",
+    val apartmentCode: String = "",
 )
 
 data class AuditEvent(
@@ -97,14 +146,43 @@ data class Tower(
     val id: String,
     val code: String,
     val totalFloors: Int,
+    val serviceFloors: Int? = null,
     val apartmentFloors: Int?,
     val basementFloors: Int,
+    val apartmentsPerFloor: Int? = null,
     val residentialAreaSqm: Double?,
     val serviceAreaSqm: Double?,
+    val rentedServiceAreaSqm: Double? = null,
     val communityAreaSqm: Double?,
+    val communityRoomStatus: String = "free",
+    val communityTenantName: String = "",
+    val communityTenantPhone: String = "",
+    val communityRentFromMonth: String = "",
+    val communityRentToMonth: String = "",
+    val communityRentPrice: Long? = null,
+    val communityEventName: String = "",
+    val communityBookerApartmentId: String = "",
+    val communityBookerName: String = "",
+    val communityBookerApartmentCode: String = "",
+    val communityEventDate: String = "",
+    val communityBookedDate: String = "",
     val notes: String,
     val updatedAt: String,
-)
+) {
+    val displayTitle: String
+        get() = if (code.startsWith("Tòa", ignoreCase = true) || code.startsWith("Toà", ignoreCase = true)) {
+            code
+        } else {
+            "Tòa $code"
+        }
+
+    val computedApartmentCount: Int?
+        get() {
+            val floors = apartmentFloors ?: return null
+            val perFloor = apartmentsPerFloor ?: return null
+            return floors * perFloor
+        }
+}
 
 data class FloorItem(
     val id: String,
@@ -120,6 +198,7 @@ data class ApartmentStack(
     val towerId: String,
     val stackNumber: Int,
     val apartmentType: String,
+    val bathroomCount: Int? = null,
     val areaSqm: Double?,
     val notes: String,
     val updatedAt: String,
@@ -134,13 +213,18 @@ data class Apartment(
     val apartmentCode: String,
     val status: String,
     val apartmentTypeOverride: String,
+    val bathroomCountOverride: Int? = null,
     val areaSqmOverride: Double?,
     val effectiveApartmentType: String,
+    val effectiveBathroomCount: Int? = null,
     val effectiveAreaSqm: Double?,
     val contactName: String,
     val contactPhone: String,
     val contactEmail: String,
     val contactNotes: String,
+    val tenantName: String = "",
+    val tenantPhone: String = "",
+    val tenantEmail: String = "",
     val handoverDate: String,
     val notes: String,
     val updatedAt: String,
@@ -166,6 +250,8 @@ data class LatestTransactionSummary(
     val amount: Long,
     val transactionDate: String,
     val sourceOrPurpose: String,
+    val counterparty: String = "",
+    val status: String = "completed",
 )
 
 data class FundItem(
@@ -176,9 +262,20 @@ data class FundItem(
     val notes: String,
     val totalIncome: Long,
     val totalExpense: Long,
+    val pendingIncome: Long = 0L,
+    val pendingExpense: Long = 0L,
     val currentBalance: Long,
     val updatedAt: String,
     val latestTransaction: LatestTransactionSummary?,
+)
+
+data class LatestMaintenanceSpendingSummary(
+    val id: String,
+    val title: String,
+    val amount: Long,
+    val spendingDate: String,
+    val status: String,
+    val vendor: String,
 )
 
 data class MaintenanceSummary(
@@ -188,6 +285,12 @@ data class MaintenanceSummary(
     val planned: Long,
     val remainingLimit: Long,
     val usagePercent: Double,
+    val fundId: String = "",
+    val openingBalance: Long = 0L,
+    val openingBalanceDate: String = "",
+    val fundUpdatedAt: String = "",
+    val currentBalance: Long = 0L,
+    val latestSpending: LatestMaintenanceSpendingSummary? = null,
 )
 
 data class FinanceSummary(
@@ -201,6 +304,26 @@ data class MaintenanceLimit(
     val year: Int,
     val annualLimit: Long,
     val sourceNotes: String,
+    val updatedAt: String,
+)
+
+data class MaintenanceLimitHistoryEntry(
+    val id: String,
+    val year: Int,
+    val previousLimit: Long?,
+    val newLimit: Long,
+    val sourceNotes: String,
+    val actorName: String,
+    val updatedAt: String,
+)
+
+data class MaintenanceBalanceHistoryEntry(
+    val id: String,
+    val previousBalance: Long?,
+    val newBalance: Long,
+    val recordedDate: String,
+    val notes: String,
+    val actorName: String,
     val updatedAt: String,
 )
 
@@ -227,6 +350,8 @@ data class FundTransaction(
     val amount: Long,
     val transactionDate: String,
     val sourceOrPurpose: String,
+    val counterparty: String = "",
+    val status: String = "completed",
     val category: String,
     val description: String,
     val notes: String,

@@ -2,16 +2,30 @@ package com.buildinggovernance.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.buildinggovernance.app.model.*
 import com.buildinggovernance.app.ui.AppUiState
@@ -20,26 +34,61 @@ import com.buildinggovernance.app.ui.OverlayDestination
 import com.buildinggovernance.app.ui.components.*
 import com.buildinggovernance.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.time.LocalDate
 
+private const val TASK_SEARCH_HISTORY_PREFS = "task_search_history"
+
+private data class TaskFilterCriteria(
+    val source: String? = null,
+    val priority: String? = null,
+    val status: String? = null,
+) {
+    val activeCount: Int
+        get() = listOfNotNull(source, priority, status).size
+}
+
 @Composable
-fun TasksScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () -> Unit) {
+fun TasksScreen(
+    uiState: AppUiState,
+    viewModel: AppViewModel,
+    includeMaintenance: Boolean = false,
+    onBack: () -> Unit,
+) {
     val wsId = uiState.workspaceId
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val historyKey = if (wsId.isBlank()) "" else "history_$wsId"
     val canCreate = viewModel.can("tasks", "create")
     val canUpdate = viewModel.can("tasks", "update")
     val canDelete = viewModel.can("tasks", "delete")
     val canExport = viewModel.can("tasks", "export")
+    val canOpsView = includeMaintenance && viewModel.can("operations", "view")
+    val canOpsUpdate = includeMaintenance && viewModel.can("operations", "update")
+    val canOpsDelete = includeMaintenance && viewModel.can("operations", "delete")
 
     var tasks by remember(wsId) { mutableStateOf<List<TaskItem>>(emptyList()) }
-    var filterKey by remember { mutableStateOf("all") }
-    var showCreate by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<TaskItem?>(null) }
+    var maintenanceRecords by remember(wsId) { mutableStateOf<List<MaintenanceRecord>>(emptyList()) }
+    var systems by remember(wsId) { mutableStateOf<List<TechnicalSystem>>(emptyList()) }
+    var assets by remember(wsId) { mutableStateOf<List<AssetItem>>(emptyList()) }
+
+    var searchQuery by remember(wsId) { mutableStateOf("") }
+    var isSearchMode by remember(wsId) { mutableStateOf(false) }
+    var searchHistory by remember(wsId) {
+        mutableStateOf(readScopedSearchHistory(context, TASK_SEARCH_HISTORY_PREFS, historyKey))
+    }
+    var filterCriteria by remember(wsId) { mutableStateOf(TaskFilterCriteria()) }
+    var showFilterSheet by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<TaskItem?>(null) }
+    var detailTask by remember { mutableStateOf<TaskItem?>(null) }
+    var deleteMaintenanceTarget by remember { mutableStateOf<MaintenanceRecord?>(null) }
+    var detailMaintenance by remember { mutableStateOf<MaintenanceRecord?>(null) }
 
     var loading by remember(wsId) { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -61,133 +110,445 @@ fun TasksScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () -> Unit
         }
     }
 
-    LaunchedEffect(wsId, reloadKey) {
+    LaunchedEffect(uiState.transientNotice) {
+        val notice = uiState.transientNotice
+        if (!notice.isNullOrBlank()) {
+            info = notice
+            viewModel.clearNotice()
+        }
+    }
+
+    LaunchedEffect(wsId, reloadKey, includeMaintenance, canOpsView) {
         if (wsId.isBlank()) return@LaunchedEffect
         loading = true; error = null
         try {
-            tasks = viewModel.runAuthed { t, a -> a.tasks(t, wsId) }
+            coroutineScope {
+                val tasksDef = async { viewModel.runAuthed { t, a -> a.tasks(t, wsId) } }
+                val maintDef = if (canOpsView) async { viewModel.runAuthed { t, a -> a.maintenanceRecords(t, wsId) } } else null
+                val sysDef = if (canOpsView) async { viewModel.runAuthed { t, a -> a.systems(t, wsId) } } else null
+                val assetsDef = if (canOpsView) async { viewModel.runAuthed { t, a -> a.assets(t, wsId) } } else null
+                tasks = tasksDef.await()
+                maintenanceRecords = maintDef?.await() ?: emptyList()
+                systems = sysDef?.await() ?: emptyList()
+                assets = assetsDef?.await() ?: emptyList()
+            }
         } catch (e: Exception) {
             error = e.message ?: "Không thể tải công việc."
         } finally { loading = false }
     }
 
-    val filtered = remember(tasks, filterKey) {
-        when (filterKey) {
-            "all" -> tasks
-            "overdue" -> tasks.filter { it.isOverdue }
-            else -> tasks.filter { it.status == filterKey }
+    val today = LocalDate.now()
+    val hasActiveFilter = filterCriteria.activeCount > 0
+
+    fun buildCombinedEntries(titleNeedle: String): List<FollowUpScreenEntry> {
+        val src = filterCriteria.source
+        val prio = filterCriteria.priority
+        val st = filterCriteria.status
+        val needle = titleNeedle.trim()
+
+        val matchedTasks = if (includeMaintenance && src == "maintenance") {
+            emptyList()
+        } else {
+            tasks.filter { task ->
+                val matchTitle = needle.isBlank() || task.title.contains(needle, ignoreCase = true)
+                val matchPrio = prio == null || task.priority == prio
+                val matchStatus = when (st) {
+                    null -> true
+                    "overdue" -> task.isOverdue
+                    else -> task.status == st
+                }
+                matchTitle && matchPrio && matchStatus
+            }
         }
+
+        val matchedMaintenance = if (!canOpsView || src == "tasks" || prio != null) {
+            emptyList()
+        } else {
+            maintenanceRecords.filter { rec ->
+                val matchTitle = needle.isBlank() || rec.title.contains(needle, ignoreCase = true)
+                val matchStatus = when (st) {
+                    null -> true
+                    "overdue" -> isMaintenanceOverdue(rec, today)
+                    "todo" -> rec.status == "planned"
+                    else -> rec.status == st
+                }
+                matchTitle && matchStatus
+            }
+        }
+
+        if (!includeMaintenance) {
+            return matchedTasks.map {
+                FollowUpScreenEntry.Task(it, sortGroup = 0, sortBucket = 0, sortDate = it.dueDate)
+            }
+        }
+
+        val taskEntries = matchedTasks.map { task ->
+            val isClosed = task.status in listOf("completed", "cancelled")
+            val bucket = when {
+                isClosed -> 5
+                task.isOverdue -> 0
+                task.isDueToday -> 1
+                task.priority == "high" || task.status == "in_progress" -> 2
+                task.dueDate.isNotBlank() -> 3
+                else -> 4
+            }
+            FollowUpScreenEntry.Task(
+                task = task,
+                sortGroup = if (isClosed) 1 else 0,
+                sortBucket = bucket,
+                sortDate = task.dueDate.ifBlank { "9999-12-31" },
+            )
+        }
+        val maintEntries = matchedMaintenance.map { rec ->
+            val isClosed = rec.status in listOf("completed", "cancelled")
+            val overdue = isMaintenanceOverdue(rec, today)
+            val dueToday = isMaintenanceDueToday(rec, today)
+            val bucket = when {
+                isClosed -> 5
+                overdue -> 0
+                dueToday -> 1
+                rec.status == "in_progress" -> 2
+                rec.scheduledAt.isNotBlank() -> 3
+                else -> 4
+            }
+            FollowUpScreenEntry.Maintenance(
+                record = rec,
+                systemName = resolveSystemName(rec.systemId, rec.assetId, systems, assets),
+                overdue = overdue,
+                dueToday = dueToday,
+                sortGroup = if (isClosed) 1 else 0,
+                sortBucket = bucket,
+                sortDate = rec.scheduledAt.take(10).ifBlank { rec.completedAt.take(10) }.ifBlank { "9999-12-31" },
+            )
+        }
+        return (taskEntries + maintEntries).sortedWith(
+            compareBy<FollowUpScreenEntry> { it.sortGroup }
+                .thenBy { it.sortBucket }
+                .thenBy { it.sortDate },
+        )
+    }
+
+    val displayEntries = remember(tasks, maintenanceRecords, systems, assets, filterCriteria, includeMaintenance, canOpsView) {
+        buildCombinedEntries("")
+    }
+
+    val searchMatchedEntries = remember(tasks, maintenanceRecords, systems, assets, searchQuery, filterCriteria, includeMaintenance, canOpsView) {
+        if (searchQuery.isBlank()) emptyList() else buildCombinedEntries(searchQuery)
+    }
+
+    val screenTitle = if (includeMaintenance) {
+        "Công việc theo dõi (${displayEntries.size})"
+    } else {
+        "Công việc (${displayEntries.size})"
     }
 
     Column(Modifier.fillMaxSize()) {
-        TopOverlayBar("Công việc (${filtered.size})", onBack) {
+        TopOverlayBar(screenTitle, onBack) {
             if (canExport) TextButton(onClick = { exportPicker.launch("cong-viec.csv") }) { Text("CSV") }
-            if (canCreate) Button(onClick = { showCreate = true }) { Text("+ Mới") }
+            if (canCreate) Button(onClick = { viewModel.openOverlay(OverlayDestination.TaskCreate) }) { Text("+ Mới") }
         }
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-            ErrorBanner(error) { error = null }
-            InfoBanner(info) { info = null }
-
-            @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf(
-                    "all" to "Tất cả",
-                    "overdue" to "Quá hạn",
-                    "todo" to "Cần làm",
-                    "in_progress" to "Đang thực hiện",
-                    "waiting" to "Đang chờ",
-                    "completed" to "Hoàn thành",
-                    "cancelled" to "Đã hủy",
-                ).forEach { (key, label) ->
-                    FilterChip(selected = filterKey == key, onClick = { filterKey = key }, label = { Text(label) })
+        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    leadingIcon = {
+                        Icon(AppIcons.Search, contentDescription = null, tint = BrandMutedText)
+                    },
+                    placeholder = {
+                        Text(
+                            "Tìm tên công việc...",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(AppIcons.Close, contentDescription = "Xóa từ khóa")
+                            }
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            val q = searchQuery.trim()
+                            if (q.isNotBlank()) {
+                                searchHistory = saveScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, q)
+                            }
+                            keyboardController?.hide()
+                        },
+                    ),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                isSearchMode = true
+                            }
+                        },
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (hasActiveFilter) BrandPrimaryContainer else BrandBackground,
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasActiveFilter) BrandPrimary else BrandSurfaceVariant,
+                    ),
+                ) {
+                    FilterIconButtonWithBadge(
+                        activeCount = filterCriteria.activeCount,
+                        contentDescription = "Lọc công việc",
+                        modifier = Modifier.size(52.dp),
+                        onClick = { showFilterSheet = true },
+                    )
+                }
+                if (isSearchMode) {
+                    TextButton(
+                        onClick = {
+                            searchQuery = ""
+                            isSearchMode = false
+                            focusManager.clearFocus()
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Đóng")
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+        }
 
-            if (filtered.isEmpty() && !loading) {
-                EmptyStateCard("Chưa có công việc ở mục này", "Tạo công việc mới hoặc chọn bộ lọc khác.")
-            } else {
-                filtered.forEach { task ->
-                    val assigneeLabel = uiState.assignees.firstOrNull { it.userId == task.assignedTo }?.label
-                    Card(Modifier.fillMaxWidth().padding(bottom = 10.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                when {
-                                    task.isOverdue -> StatusPill("Quá hạn", BrandErrorContainer, BrandError)
-                                    task.isDueToday -> StatusPill("Hôm nay", BrandWarningContainer, BrandWarning)
-                                    else -> PriorityPill(task.priority)
+        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+        if (isSearchMode) {
+            HorizontalDivider(color = BrandSurfaceVariant)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (searchQuery.isBlank()) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Lịch sử tìm kiếm",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = BrandPrimary,
+                            )
+                            if (searchHistory.isNotEmpty()) {
+                                TextButton(
+                                    onClick = {
+                                        searchHistory = clearScopedSearchHistory(context, TASK_SEARCH_HISTORY_PREFS, historyKey)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) {
+                                    Text("Xóa tất cả")
                                 }
                             }
-                            val meta = buildList {
-                                add(taskStatusLabel(task.status))
-                                if (task.category.isNotBlank()) add(task.category)
-                                if (task.dueDate.isNotBlank()) add("Hạn ${task.dueDate}")
-                                if (!assigneeLabel.isNullOrBlank()) add("Giao: $assigneeLabel")
-                            }.joinToString(" · ")
-                            Text(meta, style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-                            if (task.description.isNotBlank()) Text(task.description, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
 
-                            if (canUpdate) {
-                                @OptIn(ExperimentalLayoutApi::class)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    listOf("todo", "in_progress", "waiting", "completed", "cancelled").forEach { nextSt ->
-                                        if (task.status != nextSt) {
-                                            TextButton(enabled = !saving, onClick = {
-                                                scope.launch {
-                                                    saving = true; error = null
-                                                    try {
-                                                        viewModel.runAuthed { t, a ->
-                                                            a.updateTask(t, wsId, task.id, task.updatedAt, JSONObject().put("status", nextSt))
-                                                        }
-                                                        reloadKey += 1
-                                                    } catch (e: Exception) {
-                                                        error = e.message ?: "Xung đột cập nhật."
-                                                    } finally { saving = false }
-                                                }
-                                            }) { Text("→ ${taskStatusLabel(nextSt)}") }
-                                        }
+                    if (searchHistory.isEmpty()) {
+                        item {
+                            Text(
+                                "Chưa có lịch sử tìm kiếm. Nhập tên công việc để tra cứu.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = BrandMutedText,
+                            )
+                        }
+                    } else {
+                        items(searchHistory, key = { "task_hist_$it" }) { term ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        searchQuery = term
+                                        searchHistory = saveScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, term)
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        AppIcons.History,
+                                        contentDescription = null,
+                                        tint = BrandMutedText,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        term,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    IconButton(
+                                        onClick = {
+                                            searchHistory = removeScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, term)
+                                        },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(
+                                            AppIcons.Close,
+                                            contentDescription = "Xóa lịch sử $term",
+                                            tint = BrandMutedText,
+                                            modifier = Modifier.size(16.dp),
+                                        )
                                     }
                                 }
                             }
+                        }
+                    }
+                } else {
+                    item {
+                        Text(
+                            "Kết quả tìm kiếm (${searchMatchedEntries.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = BrandPrimary,
+                        )
+                    }
+                    if (searchMatchedEntries.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                "Không tìm thấy công việc phù hợp",
+                                "Thử nhập từ khóa tên công việc khác hoặc điều chỉnh bộ lọc.",
+                            )
+                        }
+                    } else {
+                        items(
+                            searchMatchedEntries,
+                            key = { entry ->
+                                when (entry) {
+                                    is FollowUpScreenEntry.Task -> "search_task_${entry.task.id}"
+                                    is FollowUpScreenEntry.Maintenance -> "search_maint_${entry.record.id}"
+                                }
+                            },
+                        ) { entry ->
+                            FollowUpEntryCard(
+                                entry = entry,
+                                assignees = uiState.assignees,
+                                onOpenAttachments = { type, id, title ->
+                                    searchHistory = saveScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, searchQuery)
+                                    viewModel.openOverlay(OverlayDestination.Attachments(type, id, title))
+                                },
+                                onOpenDetail = {
+                                    searchHistory = saveScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, searchQuery)
+                                    when (entry) {
+                                        is FollowUpScreenEntry.Task -> detailTask = entry.task
+                                        is FollowUpScreenEntry.Maintenance -> detailMaintenance = entry.record
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            InfoBanner(info) { info = null }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item {
+                    ErrorBanner(error) { error = null }
+                }
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (canUpdate) TextButton(enabled = !saving, onClick = { editing = task }) { Text("Sửa chi tiết") }
-                                TextButton(onClick = { viewModel.openOverlay(OverlayDestination.Attachments("task", task.id, task.title)) }) { Text("Tệp") }
-                                if (canDelete) TextButton(enabled = !saving, onClick = { deleteTarget = task }) { Text("Xóa", color = BrandError) }
+                if (hasActiveFilter) {
+                    item {
+                        Surface(
+                            color = BrandPrimaryContainer,
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Đang áp dụng ${filterCriteria.activeCount} tiêu chí lọc",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BrandPrimary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                TextButton(
+                                    onClick = { filterCriteria = TaskFilterCriteria() },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                ) {
+                                    Text("Xóa lọc")
+                                }
                             }
                         }
+                    }
+                }
+
+                if (displayEntries.isEmpty() && !loading) {
+                    item {
+                        EmptyStateCard("Chưa có công việc ở mục này", "Tạo công việc mới hoặc chọn bộ lọc khác.")
+                    }
+                } else {
+                    items(
+                        displayEntries,
+                        key = { entry ->
+                            when (entry) {
+                                is FollowUpScreenEntry.Task -> "task_${entry.task.id}"
+                                is FollowUpScreenEntry.Maintenance -> "maint_${entry.record.id}"
+                            }
+                        },
+                    ) { entry ->
+                        FollowUpEntryCard(
+                            entry = entry,
+                            assignees = uiState.assignees,
+                            onOpenAttachments = { type, id, title ->
+                                viewModel.openOverlay(OverlayDestination.Attachments(type, id, title))
+                            },
+                            onOpenDetail = {
+                                when (entry) {
+                                    is FollowUpScreenEntry.Task -> detailTask = entry.task
+                                    is FollowUpScreenEntry.Maintenance -> detailMaintenance = entry.record
+                                }
+                            },
+                        )
                     }
                 }
             }
         }
     }
 
-    if (showCreate || editing != null) {
-        TaskFormDialog(
-            existing = editing,
-            catalogs = uiState.catalogs.filter { it.catalogKind == "task_category" && it.active },
-            assignees = uiState.assignees,
-            onDismiss = { showCreate = false; editing = null },
-            onSubmit = { payload ->
-                scope.launch {
-                    saving = true; error = null; info = null
-                    try {
-                        if (editing == null) {
-                            viewModel.runAuthed { t, a -> a.createTask(t, wsId, payload) }
-                            info = "Đã tạo công việc mới."
-                        } else {
-                            viewModel.runAuthed { t, a -> a.updateTask(t, wsId, editing!!.id, editing!!.updatedAt, payload) }
-                            info = "Đã cập nhật công việc."
-                        }
-                        showCreate = false; editing = null; reloadKey += 1
-                    } catch (e: Exception) {
-                        error = e.message ?: "Không thể lưu công việc."
-                    } finally { saving = false }
-                }
+    if (showFilterSheet) {
+        TaskFilterBottomSheet(
+            current = filterCriteria,
+            showSourceFilter = canOpsView,
+            onApply = { applied ->
+                filterCriteria = applied
+                showFilterSheet = false
             },
+            onReset = {
+                filterCriteria = TaskFilterCriteria()
+                showFilterSheet = false
+            },
+            onDismiss = { showFilterSheet = false },
         )
     }
 
@@ -210,83 +571,569 @@ fun TasksScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () -> Unit
             onDismiss = { deleteTarget = null },
         )
     }
+
+    deleteMaintenanceTarget?.let { target ->
+        ConfirmDialog(
+            title = "Xóa lịch bảo trì?",
+            message = "Xóa mềm \"${target.title}\" khỏi danh sách bảo trì, sửa chữa.",
+            confirmText = "Xóa",
+            onConfirm = {
+                scope.launch {
+                    saving = true; error = null
+                    try {
+                        viewModel.runAuthed { t, a -> a.deleteMaintenanceRecord(t, wsId, target.id, target.updatedAt) }
+                        info = "Đã xóa mềm lịch bảo trì."
+                        reloadKey += 1
+                    } catch (e: Exception) { error = e.message } finally { saving = false }
+                }
+                deleteMaintenanceTarget = null
+            },
+            onDismiss = { deleteMaintenanceTarget = null },
+        )
+    }
+
+    detailTask?.let { task ->
+        TaskQuickDetailBottomSheet(
+            task = task,
+            assigneeLabel = uiState.assignees.firstOrNull { it.userId == task.assignedTo }?.label,
+            canUpdate = canUpdate,
+            canDelete = canDelete,
+            saving = saving,
+            onAttachments = {
+                detailTask = null
+                viewModel.openOverlay(OverlayDestination.Attachments("task", task.id, task.title))
+            },
+            onEdit = {
+                detailTask = null
+                viewModel.openOverlay(OverlayDestination.TaskEdit(task))
+            },
+            onDelete = {
+                detailTask = null
+                deleteTarget = task
+            },
+            onDismiss = { detailTask = null },
+        )
+    }
+
+    detailMaintenance?.let { record ->
+        MaintenanceDetailBottomSheet(
+            record = record,
+            systemName = resolveSystemName(record.systemId, record.assetId, systems, assets),
+            assetName = assets.firstOrNull { it.id == record.assetId }?.name,
+            canUpdate = canOpsUpdate,
+            canDelete = canOpsDelete,
+            saving = saving,
+            attachmentsLabel = "Xem tài liệu",
+            onAttachments = {
+                detailMaintenance = null
+                viewModel.openOverlay(OverlayDestination.Attachments("maintenance", record.id, record.title))
+            },
+            onEdit = {
+                detailMaintenance = null
+                viewModel.openOverlay(OverlayDestination.MaintenanceEdit(record))
+            },
+            onDelete = {
+                detailMaintenance = null
+                deleteMaintenanceTarget = record
+            },
+            onDismiss = { detailMaintenance = null },
+        )
+    }
+}
+
+private sealed class FollowUpScreenEntry {
+    abstract val sortGroup: Int
+    abstract val sortBucket: Int
+    abstract val sortDate: String
+
+    data class Task(
+        val task: TaskItem,
+        override val sortGroup: Int,
+        override val sortBucket: Int,
+        override val sortDate: String,
+    ) : FollowUpScreenEntry()
+
+    data class Maintenance(
+        val record: MaintenanceRecord,
+        val systemName: String,
+        val overdue: Boolean,
+        val dueToday: Boolean,
+        override val sortGroup: Int,
+        override val sortBucket: Int,
+        override val sortDate: String,
+    ) : FollowUpScreenEntry()
 }
 
 @Composable
-private fun TaskFormDialog(
-    existing: TaskItem?,
-    catalogs: List<CatalogItem>,
+private fun FollowUpEntryCard(
+    entry: FollowUpScreenEntry,
     assignees: List<WorkspaceMember>,
-    onDismiss: () -> Unit,
-    onSubmit: (JSONObject) -> Unit,
+    onOpenAttachments: (entityType: String, entityId: String, title: String) -> Unit,
+    onOpenDetail: () -> Unit,
 ) {
-    var title by remember { mutableStateOf(existing?.title ?: "") }
-    var desc by remember { mutableStateOf(existing?.description ?: "") }
-    var category by remember { mutableStateOf(existing?.category ?: "") }
-    var priority by remember { mutableStateOf(existing?.priority ?: "medium") }
-    var status by remember { mutableStateOf(existing?.status ?: "todo") }
-    var startDate by remember { mutableStateOf(existing?.startDate ?: LocalDate.now().toString()) }
-    var dueDate by remember { mutableStateOf(existing?.dueDate ?: "") }
-    var assignedTo by remember { mutableStateOf(existing?.assignedTo ?: "") }
-    var notes by remember { mutableStateOf(existing?.notes ?: "") }
+    when (entry) {
+        is FollowUpScreenEntry.Task -> {
+            val task = entry.task
+            val assigneeLabel = assignees.firstOrNull { it.userId == task.assignedTo }?.label
+            val shortContent = task.description.ifBlank {
+                buildList {
+                    if (task.category.isNotBlank()) add(task.category)
+                    if (task.dueDate.isNotBlank()) add("Hạn ${formatDate(task.dueDate)}")
+                    if (!assigneeLabel.isNullOrBlank()) add("Giao: $assigneeLabel")
+                }.joinToString(" · ")
+            }.ifBlank { "Chưa có mô tả chi tiết" }
+            val (statusBg, statusFg) = taskStatusColors(task.status)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Tạo công việc" else "Sửa công việc") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(title, { title = it }, label = { Text("Tiêu đề công việc *") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(desc, { desc = it }, label = { Text("Mô tả") }, modifier = Modifier.fillMaxWidth())
-                Text("Mức độ ưu tiên:", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("low", "medium", "high").forEach { p ->
-                        FilterChip(selected = priority == p, onClick = { priority = p }, label = { Text(priorityLabel(p)) })
+            FollowUpCardLayout(
+                title = task.title,
+                shortContent = shortContent,
+                pills = {
+                    PriorityPill(task.priority)
+                    StatusPill(taskStatusLabel(task.status), statusBg, statusFg)
+                    if (task.isOverdue) {
+                        StatusPill("Quá hạn", BrandErrorContainer, BrandError)
+                    } else if (task.isDueToday) {
+                        StatusPill("Hôm nay", BrandWarningContainer, BrandWarning)
                     }
-                }
-                Text("Trạng thái:", style = MaterialTheme.typography.labelMedium)
+                },
+                onOpenAttachments = { onOpenAttachments("task", task.id, task.title) },
+                onOpenDetail = onOpenDetail,
+            )
+        }
+
+        is FollowUpScreenEntry.Maintenance -> {
+            val record = entry.record
+            val shortContent = record.notes.ifBlank {
+                buildList {
+                    if (entry.systemName.isNotBlank()) add(entry.systemName)
+                    if (record.scheduledAt.isNotBlank()) add("Lịch ${formatDate(record.scheduledAt)}")
+                    if (record.vendor.isNotBlank()) add("Đơn vị: ${record.vendor}")
+                }.joinToString(" · ")
+            }.ifBlank { "Lịch bảo trì, sửa chữa" }
+            val (statusBg, statusFg) = maintenanceStatusColors(record.status)
+
+            FollowUpCardLayout(
+                title = record.title,
+                shortContent = shortContent,
+                pills = {
+                    StatusPill("Bảo trì, sửa chữa", BrandSecondaryContainer, BrandSecondary)
+                    StatusPill(maintenanceStatusLabel(record.status), statusBg, statusFg)
+                    if (entry.overdue) {
+                        StatusPill("Quá hạn", BrandErrorContainer, BrandError)
+                    } else if (entry.dueToday) {
+                        StatusPill("Hôm nay", BrandWarningContainer, BrandWarning)
+                    }
+                },
+                onOpenAttachments = { onOpenAttachments("maintenance", record.id, record.title) },
+                onOpenDetail = onOpenDetail,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FollowUpCardLayout(
+    title: String,
+    shortContent: String,
+    pills: @Composable () -> Unit,
+    onOpenAttachments: () -> Unit,
+    onOpenDetail: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onOpenDetail),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = shortContent,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = BrandMutedText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("todo", "in_progress", "waiting", "completed", "cancelled").forEach { st ->
-                        FilterChip(selected = status == st, onClick = { status = st }, label = { Text(taskStatusLabel(st)) })
-                    }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    pills()
                 }
-                if (catalogs.isNotEmpty()) {
-                    Text("Danh mục:", style = MaterialTheme.typography.labelMedium)
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        catalogs.forEach { c -> FilterChip(selected = category == c.name, onClick = { category = c.name }, label = { Text(c.name) }) }
-                    }
-                }
-                OutlinedTextField(category, { category = it }, label = { Text("Danh mục (hoặc tự nhập)") }, modifier = Modifier.fillMaxWidth())
-                if (assignees.isNotEmpty()) {
-                    Text("Giao cho:", style = MaterialTheme.typography.labelMedium)
-                    @OptIn(ExperimentalLayoutApi::class)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = assignedTo.isBlank(), onClick = { assignedTo = "" }, label = { Text("Chưa gán") })
-                        assignees.forEach { m -> FilterChip(selected = assignedTo == m.userId, onClick = { assignedTo = m.userId }, label = { Text(m.label) }) }
-                    }
-                }
-                OutlinedTextField(startDate, { startDate = it }, label = { Text("Ngày bắt đầu (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(dueDate, { dueDate = it }, label = { Text("Hạn hoàn thành (YYYY-MM-DD)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(notes, { notes = it }, label = { Text("Ghi chú") }, modifier = Modifier.fillMaxWidth())
+                AttachmentCtaButton(
+                    label = "Xem tài liệu",
+                    icon = AppIcons.Document,
+                    onClick = onOpenAttachments,
+                )
             }
-        },
-        confirmButton = {
-            Button(enabled = title.isNotBlank(), onClick = {
-                val p = JSONObject()
-                    .put("title", title.trim())
-                    .put("description", desc.trim().ifBlank { JSONObject.NULL })
-                    .put("category", category.trim().ifBlank { JSONObject.NULL })
-                    .put("priority", priority)
-                    .put("status", status)
-                    .put("start_date", startDate.trim().ifBlank { JSONObject.NULL })
-                    .put("due_date", dueDate.trim().ifBlank { JSONObject.NULL })
-                    .put("assigned_to", assignedTo.ifBlank { JSONObject.NULL })
-                    .put("notes", notes.trim().ifBlank { JSONObject.NULL })
-                onSubmit(p)
-            }) { Text("Lưu") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Hủy") } },
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                AppIcons.ChevronRight,
+                contentDescription = "Xem chi tiết $title",
+                tint = BrandMutedText,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun TaskFilterBottomSheet(
+    current: TaskFilterCriteria,
+    showSourceFilter: Boolean,
+    onApply: (TaskFilterCriteria) -> Unit,
+    onReset: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var draft by remember(current) { mutableStateOf(current) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Tiêu chí lọc công việc", style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = onDismiss) {
+                    Icon(AppIcons.Close, contentDescription = "Đóng")
+                }
+            }
+
+            if (showSourceFilter) {
+                Text("Nguồn công việc", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(
+                        selected = draft.source == null,
+                        onClick = { draft = draft.copy(source = null) },
+                        label = { Text("Tất cả") },
+                    )
+                    FilterChip(
+                        selected = draft.source == "tasks",
+                        onClick = { draft = draft.copy(source = if (draft.source == "tasks") null else "tasks") },
+                        label = { Text("Công việc tự tạo") },
+                    )
+                    FilterChip(
+                        selected = draft.source == "maintenance",
+                        onClick = { draft = draft.copy(source = if (draft.source == "maintenance") null else "maintenance") },
+                        label = { Text("Lịch bảo trì, sửa chữa") },
+                    )
+                }
+            }
+
+            Text("Mức độ", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(
+                    selected = draft.priority == null,
+                    onClick = { draft = draft.copy(priority = null) },
+                    label = { Text("Tất cả") },
+                )
+                listOf("high", "medium", "low").forEach { p ->
+                    FilterChip(
+                        selected = draft.priority == p,
+                        onClick = { draft = draft.copy(priority = if (draft.priority == p) null else p) },
+                        label = { Text(priorityLabel(p)) },
+                    )
+                }
+            }
+
+            Text("Trạng thái", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilterChip(
+                    selected = draft.status == null,
+                    onClick = { draft = draft.copy(status = null) },
+                    label = { Text("Tất cả") },
+                )
+                listOf(
+                    "overdue" to "Quá hạn",
+                    "todo" to "Cần làm",
+                    "in_progress" to "Đang thực hiện",
+                    "waiting" to "Đang chờ",
+                    "completed" to "Hoàn thành",
+                    "cancelled" to "Đã hủy",
+                ).forEach { (st, lbl) ->
+                    FilterChip(
+                        selected = draft.status == st,
+                        onClick = { draft = draft.copy(status = if (draft.status == st) null else st) },
+                        label = { Text(lbl) },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) {
+                    Text("Đặt lại")
+                }
+                Button(onClick = { onApply(draft) }, modifier = Modifier.weight(1f)) {
+                    Text("Áp dụng")
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Màn hình mới: Thêm hoặc cập nhật công việc (ẩn Trạng thái khi thêm mới, hiển thị Trạng thái khi cập nhật).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TaskFormScreen(
+    uiState: AppUiState,
+    viewModel: AppViewModel,
+    existing: TaskItem? = null,
+    onBack: () -> Unit,
+) {
+    val isEdit = existing != null
+    val wsId = uiState.workspaceId
+    val scope = rememberCoroutineScope()
+    val catalogs = remember(uiState.catalogs) {
+        uiState.catalogs.filter { it.catalogKind == "task_category" && it.active }
+    }
+    val assignees = uiState.assignees
+
+    var title by remember(existing?.id) { mutableStateOf(existing?.title ?: "") }
+    var desc by remember(existing?.id) { mutableStateOf(existing?.description ?: "") }
+    var priority by remember(existing?.id) { mutableStateOf(existing?.priority ?: "medium") }
+    var status by remember(existing?.id) { mutableStateOf(existing?.status ?: "todo") }
+    var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
+    var assignedTo by remember(existing?.id) { mutableStateOf(existing?.assignedTo ?: "") }
+    var startDate by remember(existing?.id) {
+        mutableStateOf(formatDate(existing?.startDate?.ifBlank { LocalDate.now().toString() } ?: LocalDate.now().toString()))
+    }
+    var dueDate by remember(existing?.id) { mutableStateOf(formatDate(existing?.dueDate.orEmpty())) }
+    var notes by remember(existing?.id) { mutableStateOf(existing?.notes ?: "") }
+
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize()) {
+        TopOverlayBar(if (isEdit) "Cập nhật công việc" else "Thêm công việc", onBack)
+        if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ErrorBanner(error) { error = null }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it; error = null },
+                        label = { Text("Tiêu đề công việc *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = desc,
+                        onValueChange = { desc = it },
+                        label = { Text("Mô tả") },
+                        minLines = 3,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    Text("Mức độ ưu tiên:", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("high", "medium", "low").forEach { p ->
+                            FilterChip(selected = priority == p, onClick = { priority = p }, label = { Text(priorityLabel(p)) })
+                        }
+                    }
+
+                    if (isEdit) {
+                        Text("Trạng thái:", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf("todo", "in_progress", "waiting", "completed", "cancelled").forEach { st ->
+                                FilterChip(
+                                    selected = status == st,
+                                    onClick = { status = st },
+                                    label = { Text(taskStatusLabel(st)) },
+                                )
+                            }
+                        }
+                    }
+
+                    TaskCategoryDropdown(
+                        catalogs = catalogs,
+                        selectedCategory = category,
+                        onSelectCategory = { category = it },
+                    )
+
+                    if (assignees.isNotEmpty()) {
+                        SearchableDropdownField(
+                            items = assignees,
+                            selectedId = assignedTo,
+                            itemId = { it.userId },
+                            itemTitle = { it.label },
+                            itemSubtitle = { m -> listOf(m.resolvedBoardPosition, m.email).filter { it.isNotBlank() }.joinToString(" · ") },
+                            label = "Giao cho",
+                            placeholder = "Nhập tên thành viên để lọc...",
+                            noneLabel = "Chưa gán",
+                            onSelectId = { assignedTo = it },
+                        )
+                    }
+
+                    DateInputField(
+                        value = startDate,
+                        onValueChange = { startDate = it; error = null },
+                        label = "Ngày bắt đầu (${systemDateLabel()})",
+                        sheetTitle = "Ngày bắt đầu",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    DateInputField(
+                        value = dueDate,
+                        onValueChange = { dueDate = it; error = null },
+                        label = "Hạn hoàn thành (${systemDateLabel()})",
+                        sheetTitle = "Hạn hoàn thành",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Ghi chú") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    enabled = !saving,
+                    onClick = onBack,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text("Hủy")
+                }
+                Button(
+                    enabled = !saving && title.isNotBlank(),
+                    onClick = {
+                        val isoStart = parseDateInputToIso(startDate)
+                        if (isoStart == null) {
+                            error = "Ngày bắt đầu không hợp lệ. Định dạng: ${systemDateLabel()}."
+                            return@Button
+                        }
+                        val isoDue = parseDateInputToIso(dueDate)
+                        if (isoDue == null) {
+                            error = "Hạn hoàn thành không hợp lệ. Định dạng: ${systemDateLabel()}."
+                            return@Button
+                        }
+                        scope.launch {
+                            saving = true
+                            error = null
+                            try {
+                                val payload = JSONObject()
+                                    .put("title", title.trim())
+                                    .put("description", desc.trim().ifBlank { JSONObject.NULL })
+                                    .put("category", category.trim().ifBlank { JSONObject.NULL })
+                                    .put("priority", priority)
+                                    .put("status", if (isEdit) status else "todo")
+                                    .put("start_date", isoStart.ifBlank { JSONObject.NULL })
+                                    .put("due_date", isoDue.ifBlank { JSONObject.NULL })
+                                    .put("assigned_to", assignedTo.ifBlank { JSONObject.NULL })
+                                    .put("notes", notes.trim().ifBlank { JSONObject.NULL })
+                                val editingRecord = existing
+                                if (editingRecord == null) {
+                                    viewModel.runAuthed { t, a -> a.createTask(t, wsId, payload) }
+                                    viewModel.postNotice("Đã thêm công việc mới.")
+                                } else {
+                                    viewModel.runAuthed { t, a ->
+                                        a.updateTask(t, wsId, editingRecord.id, editingRecord.updatedAt, payload)
+                                    }
+                                    viewModel.postNotice("Đã cập nhật công việc.")
+                                }
+                                onBack()
+                            } catch (e: Exception) {
+                                error = e.message ?: "Không thể lưu công việc."
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Text(
+                        when {
+                            saving -> "Đang lưu..."
+                            isEdit -> "Cập nhật"
+                            else -> "Thêm công việc"
+                        },
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+fun TaskCreateScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () -> Unit) =
+    TaskFormScreen(uiState = uiState, viewModel = viewModel, existing = null, onBack = onBack)
+
+@Composable
+private fun TaskCategoryDropdown(
+    catalogs: List<CatalogItem>,
+    selectedCategory: String,
+    onSelectCategory: (String) -> Unit,
+) {
+    val options = remember(catalogs, selectedCategory) {
+        val base = catalogs.map { it.name }.filter { it.isNotBlank() }.distinct()
+        if (selectedCategory.isNotBlank() && base.none { it.equals(selectedCategory, ignoreCase = true) }) {
+            listOf(selectedCategory) + base
+        } else {
+            base
+        }
+    }
+    SearchableDropdownField(
+        items = options,
+        selectedId = selectedCategory,
+        itemId = { it },
+        itemTitle = { it },
+        label = "Danh mục",
+        placeholder = "Nhập ký tự để lọc danh mục...",
+        noneLabel = "Không chọn danh mục",
+        emptyResultLabel = "Không tìm thấy danh mục phù hợp",
+        clearContentDescription = "Xóa chọn danh mục",
+        onSelectId = onSelectCategory,
     )
 }
 
@@ -367,7 +1214,7 @@ fun QuickCaptureScreen(
                     funds.forEach { f -> FilterChip(selected = selectedFundId == f.id, onClick = { selectedFundId = f.id }, label = { Text(fundKindLabel(f.kind)) }) }
                 }
                 OutlinedTextField(purpose, { purpose = it }, label = { Text(if (transactionType == "income") "Nguồn thu *" else "Khoản chi *") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Số tiền (VND) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Số tiền (${systemCurrencyUnit()}) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
             } else {
                 OutlinedTextField(
                     value = title,
@@ -385,7 +1232,13 @@ fun QuickCaptureScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (captureType == "task") {
-                    OutlinedTextField(dueDate, { dueDate = it }, label = { Text("Hạn (YYYY-MM-DD, tùy chọn)") }, modifier = Modifier.fillMaxWidth())
+                    DateInputField(
+                        value = dueDate,
+                        onValueChange = { dueDate = it; error = null },
+                        label = "Hạn (${systemDateLabel()}, tùy chọn)",
+                        sheetTitle = "Hạn hoàn thành",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 if (captureType == "inspection") {
                     OutlinedTextField(areaLocation, { areaLocation = it }, label = { Text("Khu vực kiểm tra") }, modifier = Modifier.fillMaxWidth())
@@ -401,9 +1254,17 @@ fun QuickCaptureScreen(
             }
 
             Button(enabled = canSubmit, modifier = Modifier.fillMaxWidth(), onClick = {
+                val isoDueDate = if (captureType == "task" && dueDate.isNotBlank()) {
+                    parseDateInputToIso(dueDate) ?: run {
+                        error = "Ngày hạn không hợp lệ. Định dạng: ${systemDateLabel()}."
+                        return@Button
+                    }
+                } else {
+                    ""
+                }
                 val data = when (captureType) {
                     "task" -> JSONObject().put("title", title.trim()).put("priority", priority).apply {
-                        if (dueDate.isNotBlank()) put("due_date", dueDate.trim())
+                        if (isoDueDate.isNotBlank()) put("due_date", isoDueDate)
                         if (description.isNotBlank()) put("description", description.trim())
                     }
                     "issue" -> JSONObject().put("title", title.trim()).put("priority", priority).apply {

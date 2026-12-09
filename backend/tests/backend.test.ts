@@ -215,6 +215,101 @@ test("3. Building vertical slice: code generation, stack inheritance without ove
   const ownerToken = await loginToken(harness, "owner@bqt.local");
   const wsId = String(harness.db.workspaces[0].id);
 
+  // Verify default 2 towers (B1, B2) x 20 floors x 11 apartments = 440 units & multi-field search (code/name/phone)
+  const seededTowersRes = await api(harness, `/v1/workspaces/${wsId}/towers`, { token: ownerToken });
+  assert.equal(seededTowersRes.status, 200);
+  const seededTowers = seededTowersRes.json.records as Array<Record<string, unknown>>;
+  assert.ok(seededTowers.some((t) => t.code === "B1" && t.total_floors === 20));
+  assert.ok(seededTowers.some((t) => t.code === "B2" && t.total_floors === 20));
+
+  const towerB1 = seededTowers.find((t) => t.code === "B1")!;
+  const b1FloorsRes = await api(harness, `/v1/workspaces/${wsId}/floors?tower_id=${towerB1.id}`, { token: ownerToken });
+  assert.equal(b1FloorsRes.status, 200);
+  const b1FloorNumbers = (b1FloorsRes.json.records as Array<Record<string, unknown>>).map((f) => Number(f.floor_number));
+  assert.equal(b1FloorNumbers.length, 20);
+  assert.equal(b1FloorNumbers[0], 2);
+  assert.equal(b1FloorNumbers[b1FloorNumbers.length - 1], 21);
+
+  const b1AptsRes = await api(harness, `/v1/workspaces/${wsId}/apartments?tower_id=${towerB1.id}&limit=500`, { token: ownerToken });
+  assert.equal(b1AptsRes.status, 200);
+  assert.equal((b1AptsRes.json.records as unknown[]).length, 220);
+
+  const byCode = await api(harness, `/v1/workspaces/${wsId}/apartments?q=1205-B1`, { token: ownerToken });
+  assert.equal(byCode.status, 200);
+  assert.ok((byCode.json.records as Array<Record<string, unknown>>).some((r) => r.apartment_code === "1205-B1"));
+
+  const byPhoneRemoved = await api(harness, `/v1/workspaces/${wsId}/apartments?q=0901234567`, { token: ownerToken });
+  assert.equal(byPhoneRemoved.status, 200);
+  assert.equal((byPhoneRemoved.json.records as Array<Record<string, unknown>>).length, 0);
+
+  const byName = await api(harness, `/v1/workspaces/${wsId}/apartments?q=${encodeURIComponent("Trần Thị Bình")}`, { token: ownerToken });
+  assert.equal(byName.status, 200);
+  assert.ok((byName.json.records as Array<Record<string, unknown>>).some((r) => r.apartment_code === "301-B1"));
+
+  const byTenantName = await api(harness, `/v1/workspaces/${wsId}/apartments?q=${encodeURIComponent("Phạm Quốc Khánh")}`, { token: ownerToken });
+  assert.equal(byTenantName.status, 200);
+  const rented301 = (byTenantName.json.records as Array<Record<string, unknown>>).find((r) => r.apartment_code === "301-B1");
+  assert.ok(rented301);
+  assert.equal(rented301!.tenant_phone, "0938112233");
+
+  const floor2First = await api(harness, `/v1/workspaces/${wsId}/apartments?q=201-B1`, { token: ownerToken });
+  assert.equal(floor2First.status, 200);
+  assert.ok((floor2First.json.records as Array<Record<string, unknown>>).some((r) => r.apartment_code === "201-B1"));
+
+  const floor21Last = await api(harness, `/v1/workspaces/${wsId}/apartments?q=2111-B1`, { token: ownerToken });
+  assert.equal(floor21Last.status, 200);
+  assert.ok((floor21Last.json.records as Array<Record<string, unknown>>).some((r) => r.apartment_code === "2111-B1"));
+
+  // Community room & service area updates on tower (free -> rented -> scheduled using building apartment data)
+  assert.equal(towerB1.community_room_status, "free");
+  assert.equal(towerB1.rented_service_area_sqm, 1450);
+
+  const badService = await api(harness, `/v1/workspaces/${wsId}/towers/${towerB1.id}`, {
+    method: "PATCH",
+    token: ownerToken,
+    headers: { "if-match": `"${towerB1.updated_at}"` },
+    body: { rented_service_area_sqm: 9999 },
+  });
+  assert.equal(badService.status, 422);
+
+  const rentCommunity = await api(harness, `/v1/workspaces/${wsId}/towers/${towerB1.id}`, {
+    method: "PATCH",
+    token: ownerToken,
+    headers: { "if-match": `"${towerB1.updated_at}"` },
+    body: {
+      community_area_sqm: 680,
+      community_room_status: "rented",
+      community_tenant_name: "Công ty Yoga Sunrise",
+      community_tenant_phone: "0909888777",
+      community_rent_from_month: "2026-12",
+      community_rent_to_month: "2027-06",
+      community_rent_price: 18000000,
+    },
+  });
+  assert.equal(rentCommunity.status, 200);
+  const rentedB1 = rentCommunity.json.record as Record<string, unknown>;
+  assert.equal(rentedB1.community_room_status, "rented");
+  assert.equal(rentedB1.community_rent_price, 18000000);
+
+  const apt1205B1 = (byCode.json.records as Array<Record<string, unknown>>).find((r) => r.apartment_code === "1205-B1")!;
+  const scheduleCommunity = await api(harness, `/v1/workspaces/${wsId}/towers/${towerB1.id}`, {
+    method: "PATCH",
+    token: ownerToken,
+    headers: { "if-match": `"${rentedB1.updated_at}"` },
+    body: {
+      community_room_status: "scheduled",
+      community_event_name: "Sinh nhật bé An",
+      community_booker_apartment_id: apt1205B1.id,
+      community_event_date: "2026-12-20",
+      community_booked_date: "2026-12-03",
+    },
+  });
+  assert.equal(scheduleCommunity.status, 200);
+  const schedB1 = scheduleCommunity.json.record as Record<string, unknown>;
+  assert.equal(schedB1.community_room_status, "scheduled");
+  assert.equal(schedB1.community_booker_apartment_code, "1205-B1");
+  assert.equal(schedB1.community_booker_name, "Nguyễn Văn An");
+
   const towerRes = await api(harness, `/v1/workspaces/${wsId}/towers`, {
     method: "POST",
     token: ownerToken,
@@ -229,16 +324,16 @@ test("3. Building vertical slice: code generation, stack inheritance without ove
   assert.equal(floors.length, 4);
   const floor3 = floors.find((f) => f.floor_number === 3)!;
 
-  // Create stack 09 with 3BR / 95 sqm
+  // Create stack 09 with 3BR / 2WC / 95 sqm
   const stackRes = await api(harness, `/v1/workspaces/${wsId}/stacks`, {
     method: "POST",
     token: ownerToken,
-    body: { tower_id: towerC.id, stack_number: 9, apartment_type: "3BR", area_sqm: 95 },
+    body: { tower_id: towerC.id, stack_number: 9, apartment_type: "3BR", bathroom_count: 2, area_sqm: 95 },
   });
   assert.equal(stackRes.status, 201);
   const stack09 = stackRes.json.record as Record<string, unknown>;
 
-  // Create apartment 0309-C inheriting stack values, default status = unknown
+  // Create apartment 309-C inheriting stack values, default status = unknown
   const apt1Res = await api(harness, `/v1/workspaces/${wsId}/apartments`, {
     method: "POST",
     token: ownerToken,
@@ -246,12 +341,13 @@ test("3. Building vertical slice: code generation, stack inheritance without ove
   });
   assert.equal(apt1Res.status, 201);
   const apt1 = apt1Res.json.record as Record<string, unknown>;
-  assert.equal(apt1.apartment_code, "0309-C");
+  assert.equal(apt1.apartment_code, "309-C");
   assert.equal(apt1.status, "unknown");
   assert.equal(apt1.effective_apartment_type, "3BR");
+  assert.equal(apt1.effective_bathroom_count, 2);
   assert.equal(apt1.effective_area_sqm, 95);
 
-  // Create floor 4 apartment 0409-C with override
+  // Create floor 4 apartment 409-C with override
   const floor4 = floors.find((f) => f.floor_number === 4)!;
   const apt2Res = await api(harness, `/v1/workspaces/${wsId}/apartments`, {
     method: "POST",
@@ -261,6 +357,7 @@ test("3. Building vertical slice: code generation, stack inheritance without ove
       floor_id: floor4.id,
       apartment_number: 9,
       apartment_type_override: "Penthouse",
+      bathroom_count_override: 4,
       area_sqm_override: 155,
       status: "owner_occupied",
       contact_name: "Lê Minh",
@@ -269,8 +366,9 @@ test("3. Building vertical slice: code generation, stack inheritance without ove
   });
   assert.equal(apt2Res.status, 201);
   const apt2 = apt2Res.json.record as Record<string, unknown>;
-  assert.equal(apt2.apartment_code, "0409-C");
+  assert.equal(apt2.apartment_code, "409-C");
   assert.equal(apt2.effective_apartment_type, "Penthouse");
+  assert.equal(apt2.effective_bathroom_count, 4);
   assert.equal(apt2.effective_area_sqm, 155);
 
   // Update Stack 09 -> apt1 updates, apt2 keeps override!
@@ -278,7 +376,7 @@ test("3. Building vertical slice: code generation, stack inheritance without ove
     method: "PATCH",
     token: ownerToken,
     headers: { "if-match": `"${stack09.updated_at}"` },
-    body: { apartment_type: "3BR Plus", area_sqm: 102 },
+    body: { apartment_type: "3BR Plus", bathroom_count: 3, area_sqm: 102 },
   });
   assert.equal(patchStack.status, 200);
 
@@ -287,8 +385,10 @@ test("3. Building vertical slice: code generation, stack inheritance without ove
   const reloaded1 = records.find((r) => r.id === apt1.id)!;
   const reloaded2 = records.find((r) => r.id === apt2.id)!;
   assert.equal(reloaded1.effective_apartment_type, "3BR Plus");
+  assert.equal(reloaded1.effective_bathroom_count, 3);
   assert.equal(reloaded1.effective_area_sqm, 102);
   assert.equal(reloaded2.effective_apartment_type, "Penthouse");
+  assert.equal(reloaded2.effective_bathroom_count, 4);
   assert.equal(reloaded2.effective_area_sqm, 155);
 
   // Transition apt2 away from owner_occupied -> contact stays retained!
@@ -359,6 +459,33 @@ test("4. Finance calculations, maintenance limits vs planned spending, soft-dele
   const beforeFunds = beforeSummary.json.funds as Array<Record<string, unknown>>;
   const boardFund = beforeFunds.find((f) => f.kind === "board")!;
   const beforeBalance = Number(boardFund.currentBalance);
+  const beforePending = Number(boardFund.pendingExpense ?? 0);
+  const maintBefore = beforeSummary.json.maintenance as Record<string, unknown>;
+  assert.ok(Number(maintBefore.currentBalance) > 0);
+  assert.ok((maintBefore.latestSpending as Record<string, unknown>)?.title);
+
+  const pendingTxRes = await api(harness, `/v1/workspaces/${wsId}/transactions`, {
+    method: "POST",
+    token: ownerToken,
+    body: {
+      fund_id: boardFund.id,
+      transaction_type: "expense",
+      amount: 2_000_000,
+      transaction_date: "2026-12-02",
+      source_or_purpose: "Đề xuất tạm ứng khánh tiết",
+      counterparty: "Nguyễn Thị Hoa",
+      status: "pending",
+    },
+  });
+  assert.equal(pendingTxRes.status, 201);
+  const pendingTx = pendingTxRes.json.record as Record<string, unknown>;
+  assert.equal(pendingTx.counterparty, "Nguyễn Thị Hoa");
+  assert.equal(pendingTx.status, "pending");
+
+  const pendingSummary = await api(harness, `/v1/workspaces/${wsId}/finance/summary`, { token: ownerToken });
+  const pendingBoard = (pendingSummary.json.funds as Array<Record<string, unknown>>).find((f) => f.kind === "board")!;
+  assert.equal(pendingBoard.currentBalance, beforeBalance);
+  assert.equal(pendingBoard.pendingExpense, beforePending + 2_000_000);
 
   const txRes = await api(harness, `/v1/workspaces/${wsId}/transactions`, {
     method: "POST",
@@ -369,10 +496,12 @@ test("4. Finance calculations, maintenance limits vs planned spending, soft-dele
       amount: 5_000_000,
       transaction_date: "2026-12-01",
       source_or_purpose: "Chi văn phòng phẩm BQT",
+      counterparty: "Nhà sách Fahasa",
     },
   });
   assert.equal(txRes.status, 201);
   const tx = txRes.json.record as Record<string, unknown>;
+  assert.equal(tx.status, "completed");
 
   const midSummary = await api(harness, `/v1/workspaces/${wsId}/finance/summary`, { token: ownerToken });
   const midBoard = (midSummary.json.funds as Array<Record<string, unknown>>).find((f) => f.kind === "board")!;
@@ -488,6 +617,22 @@ test("5. Tasks overdue, Inspections -> Issue workflow, Quick Capture Draft conve
 
   const ownerExport = await api(harness, `/v1/workspaces/${wsId}/tasks/export`, { token: ownerToken });
   assert.equal(ownerExport.status, 200);
+
+  // Verify default seeded systems, maintenance records, and 5 priority tasks in dashboard
+  const systemsRes = await api(harness, `/v1/workspaces/${wsId}/systems`, { token: ownerToken });
+  assert.equal(systemsRes.status, 200);
+  const sysList = systemsRes.json.records as Array<Record<string, unknown>>;
+  assert.ok(sysList.length >= 6);
+  assert.ok(sysList.some((s) => String(s.name).includes("Thang máy P1")));
+
+  const maintRes = await api(harness, `/v1/workspaces/${wsId}/maintenance`, { token: ownerToken });
+  assert.equal(maintRes.status, 200);
+  assert.ok((maintRes.json.records as unknown[]).length >= 5);
+
+  const dashRes = await api(harness, `/v1/workspaces/${wsId}/dashboard`, { token: ownerToken });
+  assert.equal(dashRes.status, 200);
+  const dashBody = dashRes.json.dashboard as Record<string, unknown>;
+  assert.equal((dashBody.priorityTasks as unknown[]).length, 5);
   assert.match(ownerExport.headers.get("content-type") ?? "", /text\/csv/);
   assert.ok(ownerExport.text.includes("Quá hạn mẫu"));
 });
@@ -579,4 +724,176 @@ test("6. Attachments R2 transfer, Backup & Restore 4-segment routes & failure ro
   });
   assert.equal(failedRestore.status, 422);
   assert.equal(harness.db.tasks.filter((t) => t.workspace_id === wsId).length, tasksAfterRestore);
+});
+
+test("Test 7: BQT profile update, password change, and single-account Admin role transfer", async () => {
+  const harness = createLocalTestHarness({ seeded: true });
+  const ownerToken = await loginToken(harness, "owner@bqt.local");
+  const me1 = await api(harness, "/v1/me", { token: ownerToken });
+  assert.equal(me1.status, 200);
+  const wsList1 = me1.json.workspaces as Array<Record<string, unknown>>;
+  const wsId = String(wsList1[0].id);
+  assert.equal(wsList1[0].boardPosition, "Trưởng ban");
+  assert.equal(wsList1[0].isSystemAdmin, true);
+
+  // Update phone, displayName, and avatarUrl on own profile
+  const profileRes = await api(harness, "/v1/me/profile", {
+    method: "PATCH",
+    token: ownerToken,
+    body: { displayName: "Nguyễn Văn An (BQT)", phone: "0909998887", avatarUrl: "data:image/png;base64,iVBORw0KGgo=" },
+  });
+  assert.equal(profileRes.status, 200);
+  const updatedUser = profileRes.json.user as Record<string, unknown>;
+  assert.equal(updatedUser.phone, "0909998887");
+
+  const me2 = await api(harness, "/v1/me", { token: ownerToken });
+  const user2 = me2.json.user as Record<string, unknown>;
+  assert.equal(user2.displayName, "Nguyễn Văn An (BQT)");
+  assert.equal(user2.phone, "0909998887");
+  assert.equal(user2.avatarUrl, "data:image/png;base64,iVBORw0KGgo=");
+
+  // Change password rejects wrong current password, then succeeds with new password
+  const badPw = await api(harness, "/v1/me/password", {
+    method: "POST",
+    token: ownerToken,
+    body: { currentPassword: "WrongPassword1", newPassword: "NewPassword123!" },
+  });
+  assert.equal(badPw.status, 400);
+
+  const okPw = await api(harness, "/v1/me/password", {
+    method: "POST",
+    token: ownerToken,
+    body: { currentPassword: TEST_PASSWORD, newPassword: "NewPassword123!" },
+  });
+  assert.equal(okPw.status, 200);
+  const newLoginToken = await loginToken(harness, "owner@bqt.local", "NewPassword123!");
+  assert.ok(newLoginToken.length > 0);
+
+  // Admin concurrent role must belong to strictly 1 account at a time
+  const adminUserId = String(harness.db.auth_users.find((u) => u.email === "admin@bqt.local")!.id);
+  const unsetSelf = await api(harness, `/v1/workspaces/${wsId}/members/${String(user2.id)}`, {
+    method: "PATCH",
+    token: newLoginToken,
+    body: { isSystemAdmin: false },
+  });
+  assert.equal(unsetSelf.status, 422);
+
+  const transfer = await api(harness, `/v1/workspaces/${wsId}/members/${adminUserId}`, {
+    method: "PATCH",
+    token: newLoginToken,
+    body: { boardPosition: "Phó ban", isSystemAdmin: true },
+  });
+  assert.equal(transfer.status, 200);
+
+  const membersRes = await api(harness, `/v1/workspaces/${wsId}/members`, { token: newLoginToken });
+  assert.equal(membersRes.status, 200);
+  const membersList = membersRes.json.members as Array<Record<string, unknown>>;
+  const sysAdmins = membersList.filter((m) => m.is_system_admin === true);
+  assert.equal(sysAdmins.length, 1);
+  assert.equal(sysAdmins[0].user_id, adminUserId);
+
+  // Only Admin can update operator_company and hotline in building profile (with If-Match optimistic lock)
+  const getBuildingRes = await api(harness, `/v1/workspaces/${wsId}/building`, { token: newLoginToken });
+  assert.equal(getBuildingRes.status, 200);
+  const currentBuilding = getBuildingRes.json.building as Record<string, unknown>;
+
+  const editorToken = await loginToken(harness, "editor@bqt.local");
+  const editorBuildingBlocked = await api(harness, `/v1/workspaces/${wsId}/building`, {
+    method: "PATCH",
+    token: editorToken,
+    headers: { "if-match": String(currentBuilding.updated_at) },
+    body: { operator_company: "Unauthorized Co", hotline: "0000" },
+  });
+  assert.equal(editorBuildingBlocked.status, 403);
+
+  const adminToken = await loginToken(harness, "admin@bqt.local");
+  const adminBuildingOk = await api(harness, `/v1/workspaces/${wsId}/building`, {
+    method: "PATCH",
+    token: adminToken,
+    headers: { "if-match": String(currentBuilding.updated_at) },
+    body: { operator_company: "CBRE Việt Nam", hotline: "028-9999-8888" },
+  });
+  assert.equal(adminBuildingOk.status, 200);
+  const updatedBuilding = adminBuildingOk.json.building as Record<string, unknown>;
+  assert.equal(updatedBuilding.operator_company, "CBRE Việt Nam");
+  assert.equal(updatedBuilding.hotline, "028-9999-8888");
+});
+
+test("Test 8: Tower reconfiguration expands database floors, stacks & apartments cleanly", async () => {
+  const harness = createLocalTestHarness({ seeded: true });
+  const ownerToken = await loginToken(harness, "owner@bqt.local");
+  const meRes = await api(harness, "/v1/me", { token: ownerToken });
+  const wsId = String((meRes.json.workspaces as Array<Record<string, unknown>>)[0].id);
+
+  const towersBeforeRes = await api(harness, `/v1/workspaces/${wsId}/towers`, { token: ownerToken });
+  const b1 = (towersBeforeRes.json.records as Array<Record<string, unknown>>).find((t) => t.code === "B1")!;
+
+  // Expand B1 from 20x11 (220 units) to 22x13 (286 units)
+  const expandRes = await api(harness, `/v1/workspaces/${wsId}/towers/${b1.id}`, {
+    method: "PATCH",
+    token: ownerToken,
+    headers: { "if-match": String(b1.updated_at) },
+    body: {
+      service_floors: 2,
+      apartment_floors: 22,
+      apartments_per_floor: 13,
+      total_floors: 24,
+    },
+  });
+  assert.equal(expandRes.status, 200);
+  const b1After = expandRes.json.record as Record<string, unknown>;
+  assert.equal(b1After.service_floors, 2);
+  assert.equal(b1After.apartment_floors, 22);
+  assert.equal(b1After.apartments_per_floor, 13);
+
+  const floorsAfter = await api(harness, `/v1/workspaces/${wsId}/floors?tower_id=${b1.id}`, { token: ownerToken });
+  const b1FloorNumsAfter = (floorsAfter.json.records as Array<Record<string, unknown>>)
+    .map((f) => Number(f.floor_number))
+    .sort((a, b) => a - b);
+  assert.equal(b1FloorNumsAfter.length, 22);
+  assert.equal(b1FloorNumsAfter[0], 3);
+  assert.equal(b1FloorNumsAfter[b1FloorNumsAfter.length - 1], 24);
+
+  const stacksAfter = await api(harness, `/v1/workspaces/${wsId}/stacks?tower_id=${b1.id}`, { token: ownerToken });
+  assert.equal((stacksAfter.json.records as unknown[]).length, 13);
+
+  const aptsAfter = await api(harness, `/v1/workspaces/${wsId}/apartments?tower_id=${b1.id}&limit=1000`, { token: ownerToken });
+  const b1Apts = aptsAfter.json.records as Array<Record<string, unknown>>;
+  assert.equal(b1Apts.length, 286);
+
+  // Hand over expanded unit 2313-B1 via PATCH
+  const slot2313 = b1Apts.find((a) => a.apartment_code === "2313-B1")!;
+  assert.ok(slot2313);
+  assert.equal(slot2313.status, "not_handed_over");
+  const handoverRes = await api(harness, `/v1/workspaces/${wsId}/apartments/${slot2313.id}`, {
+    method: "PATCH",
+    token: ownerToken,
+    headers: { "if-match": String(slot2313.updated_at) },
+    body: { status: "owner_occupied", contact_name: "Nguyễn Mới Bàn Giao", contact_phone: "0905001122", handover_date: "2026-12-09" },
+  });
+  assert.equal(handoverRes.status, 200);
+  assert.equal((handoverRes.json.record as Record<string, unknown>).status, "owner_occupied");
+
+  // Create brand-new Tower B3 (1 service floor, 5 apartment floors, 4 units/floor = 20 units)
+  const createB3Res = await api(harness, `/v1/workspaces/${wsId}/towers`, {
+    method: "POST",
+    token: ownerToken,
+    body: {
+      code: "B3",
+      service_floors: 1,
+      apartment_floors: 5,
+      basement_floors: 1,
+      apartments_per_floor: 4,
+      total_floors: 6,
+    },
+  });
+  assert.equal(createB3Res.status, 201);
+  const b3 = createB3Res.json.record as Record<string, unknown>;
+  const b3FloorsRes = await api(harness, `/v1/workspaces/${wsId}/floors?tower_id=${b3.id}`, { token: ownerToken });
+  const b3FloorNums = (b3FloorsRes.json.records as Array<Record<string, unknown>>)
+    .map((f) => Number(f.floor_number))
+    .sort((a, b) => a - b);
+  assert.deepEqual(b3FloorNums, [2, 3, 4, 5, 6]);
+  const b3AptsRes = await api(harness, `/v1/workspaces/${wsId}/apartments?tower_id=${b3.id}&limit=200`, { token: ownerToken });
+  assert.equal((b3AptsRes.json.records as unknown[]).length, 20);
 });

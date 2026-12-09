@@ -14,6 +14,8 @@ interface LocalAuthUser {
   email: string;
   password: string;
   display_name: string;
+  phone?: string;
+  avatar_url?: string | null;
 }
 
 interface LocalSession {
@@ -55,6 +57,24 @@ export interface LocalDbState {
 }
 
 type TableName = Exclude<keyof LocalDbState, "auth_users" | "sessions">;
+
+function formatApartmentCode(floorNumber: number, apartmentNumber: number, towerCode: string): string {
+  return `${floorNumber}${String(apartmentNumber).padStart(2, "0")}-${String(towerCode).trim()}`;
+}
+
+const DEFAULT_STACK_SPECS: Array<[string, number, number, string | null]> = [
+  ["2BR", 2, 72.5, "Căn góc Đông Nam"],
+  ["1BR", 1, 51.0, null],
+  ["2BR", 2, 68.0, null],
+  ["2BR", 2, 74.0, null],
+  ["3BR", 2, 98.0, "Căn 3 phòng ngủ view sông"],
+  ["Studio", 1, 42.0, null],
+  ["2BR", 2, 70.5, null],
+  ["3BR", 2, 95.0, null],
+  ["1BR", 1, 53.5, null],
+  ["2BR", 2, 75.0, null],
+  ["3BR", 3, 102.0, "Căn góc lớn"],
+];
 
 const domainTableModules: Partial<Record<TableName, string>> = {
   building_profile: "building",
@@ -271,7 +291,7 @@ export interface LocalTestHarness {
   handleAuthHttp: (request: Request) => Promise<Response>;
   resetToDemoSeed: () => void;
   resetEmpty: () => void;
-  seedAuthUser: (email: string, password?: string, displayName?: string) => string;
+  seedAuthUser: (email: string, password?: string, displayName?: string, phone?: string) => string;
 }
 
 export function createLocalTestHarness(options?: { dataDir?: string; seeded?: boolean }): LocalTestHarness {
@@ -425,6 +445,8 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       workspace_id: wsId,
       user_id: ownerUserId,
       role: "owner",
+      board_position: "Trưởng ban",
+      is_system_admin: true,
       status: "active",
       invited_by: null,
       joined_at: nowIso(),
@@ -444,7 +466,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     return wsId;
   }
 
-  function seedAuthUser(email: string, password = TEST_PASSWORD, displayName?: string): string {
+  function seedAuthUser(email: string, password = TEST_PASSWORD, displayName?: string, phone?: string): string {
     const existing = db.auth_users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
     if (existing) return existing.id;
     const id = crypto.randomUUID();
@@ -453,6 +475,8 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       email: email.trim().toLowerCase(),
       password,
       display_name: displayName ?? email.split("@")[0],
+      phone: phone ?? "",
+      avatar_url: null,
     });
     persist();
     return id;
@@ -465,18 +489,24 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
   function resetToDemoSeed() {
     db = emptyDb();
-    const ownerId = seedAuthUser("owner@bqt.local", TEST_PASSWORD, "Trưởng BQT (Owner)");
-    const adminId = seedAuthUser("admin@bqt.local", TEST_PASSWORD, "Phó BQT (Admin)");
-    const editorId = seedAuthUser("editor@bqt.local", TEST_PASSWORD, "Thành viên kỹ thuật (Editor)");
-    const viewerId = seedAuthUser("viewer@bqt.local", TEST_PASSWORD, "Thành viên quan sát (Viewer)");
-    seedAuthUser("outsider@bqt.local", TEST_PASSWORD, "Tài khoản ngoài (Chưa tham gia)");
+    const ownerId = seedAuthUser("owner@bqt.local", TEST_PASSWORD, "Nguyễn Văn An", "0901234567");
+    const adminId = seedAuthUser("admin@bqt.local", TEST_PASSWORD, "Phạm Thu Hà", "0903456789");
+    const editorId = seedAuthUser("editor@bqt.local", TEST_PASSWORD, "Trần Minh Tuấn", "0908112233");
+    const viewerId = seedAuthUser("viewer@bqt.local", TEST_PASSWORD, "Lê Thị Mai", "0909445566");
+    seedAuthUser("outsider@bqt.local", TEST_PASSWORD, "Ngô Minh Khang", "0912345678");
 
     const wsId = bootstrapOwner(ownerId, "Chung cư Sunrise Riverside");
-    for (const [uid, role] of [[adminId, "admin"], [editorId, "editor"], [viewerId, "viewer"]] as const) {
+    for (const [uid, role, boardPos] of [
+      [adminId, "admin", "Phó ban"],
+      [editorId, "editor", "Thành viên"],
+      [viewerId, "viewer", "Thành viên"],
+    ] as const) {
       db.workspace_members.push({
         workspace_id: wsId,
         user_id: uid,
         role,
+        board_position: boardPos,
+        is_system_admin: false,
         status: "active",
         invited_by: ownerId,
         joined_at: nowIso(),
@@ -489,25 +519,40 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     bp.address = "128 Nguyễn Hữu Thọ, Nhà Bè, TP.HCM";
     bp.total_floors = 20;
     bp.basement_floors = 2;
-    bp.operator_company = "Savills Việt Nam (BQL)";
+    bp.operator_company = "Savills Việt Nam";
     bp.hotline = "028-3888-9999";
     bp.website = "https://sunrise-bqt.local";
 
-    // Towers & Floors
-    const towerAId = crypto.randomUUID();
-    const towerBId = crypto.randomUUID();
+    // Towers & Floors: 2 tòa B1, B2; mỗi tòa 20 tầng để ở; mỗi tầng 11 căn hộ (tổng 440 căn)
+    const towerB1Id = crypto.randomUUID();
+    const towerB2Id = crypto.randomUUID();
     db.towers.push(
       {
-        id: towerAId,
+        id: towerB1Id,
         workspace_id: wsId,
-        code: "A",
+        code: "B1",
         total_floors: 20,
-        apartment_floors: 18,
+        service_floors: 1,
+        apartment_floors: 20,
         basement_floors: 2,
+        apartments_per_floor: 11,
         residential_area_sqm: 18500,
         service_area_sqm: 2200,
+        rented_service_area_sqm: 1450,
         community_area_sqm: 650,
-        notes: "Tháp A hướng sông",
+        community_room_status: "free",
+        community_tenant_name: null,
+        community_tenant_phone: null,
+        community_rent_from_month: null,
+        community_rent_to_month: null,
+        community_rent_price: null,
+        community_event_name: null,
+        community_booker_apartment_id: null,
+        community_booker_name: null,
+        community_booker_apartment_code: null,
+        community_event_date: null,
+        community_booked_date: null,
+        notes: "Tòa B1 · 20 tầng để ở, 2 tầng hầm",
         created_by: ownerId,
         updated_by: ownerId,
         created_at: nowIso(),
@@ -516,16 +561,31 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
         deleted_by: null,
       },
       {
-        id: towerBId,
+        id: towerB2Id,
         workspace_id: wsId,
-        code: "B",
-        total_floors: 18,
-        apartment_floors: 16,
+        code: "B2",
+        total_floors: 20,
+        service_floors: 1,
+        apartment_floors: 20,
         basement_floors: 2,
-        residential_area_sqm: 15200,
-        service_area_sqm: 1800,
+        apartments_per_floor: 11,
+        residential_area_sqm: 18500,
+        service_area_sqm: 2100,
+        rented_service_area_sqm: 1600,
         community_area_sqm: 480,
-        notes: "Tháp B mặt nội khu",
+        community_room_status: "free",
+        community_tenant_name: null,
+        community_tenant_phone: null,
+        community_rent_from_month: null,
+        community_rent_to_month: null,
+        community_rent_price: null,
+        community_event_name: null,
+        community_booker_apartment_id: null,
+        community_booker_name: null,
+        community_booker_apartment_code: null,
+        community_event_date: null,
+        community_booked_date: null,
+        notes: "Tòa B2 · 20 tầng để ở, 2 tầng hầm",
         created_by: ownerId,
         updated_by: ownerId,
         created_at: nowIso(),
@@ -536,8 +596,8 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     );
 
     const floorMap = new Map<string, string>();
-    for (const [tId, maxFloor] of [[towerAId, 20], [towerBId, 18]] as const) {
-      for (let f = 1; f <= maxFloor; f += 1) {
+    for (const tId of [towerB1Id, towerB2Id] as const) {
+      for (let f = 2; f <= 21; f += 1) {
         const fid = crypto.randomUUID();
         floorMap.set(`${tId}:${f}`, fid);
         db.floors.push({
@@ -557,128 +617,336 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       }
     }
 
-    // Stacks
-    const stackA01 = crypto.randomUUID();
-    const stackA05 = crypto.randomUUID();
-    const stackB02 = crypto.randomUUID();
-    db.apartment_stacks.push(
-      { id: stackA01, workspace_id: wsId, tower_id: towerAId, stack_number: 1, apartment_type: "2BR", area_sqm: 72.5, layout_object_key: null, notes: "Căn góc Đông Nam", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
-      { id: stackA05, workspace_id: wsId, tower_id: towerAId, stack_number: 5, apartment_type: "3BR", area_sqm: 98.0, layout_object_key: null, notes: "Căn 3 phòng ngủ view sông", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
-      { id: stackB02, workspace_id: wsId, tower_id: towerBId, stack_number: 2, apartment_type: "1BR", area_sqm: 51.0, layout_object_key: null, notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
-    );
+    // 11 Stacks per tower (1..11): [apartment_type, bathroom_count, area_sqm, notes]
+    const stackSpecs: Array<[string, number, number, string | null]> = [
+      ["2BR", 2, 72.5, "Căn góc Đông Nam"],
+      ["1BR", 1, 51.0, null],
+      ["2BR", 2, 68.0, null],
+      ["2BR", 2, 74.0, null],
+      ["3BR", 2, 98.0, "Căn 3 phòng ngủ view sông"],
+      ["Studio", 1, 42.0, null],
+      ["2BR", 2, 70.5, null],
+      ["3BR", 2, 95.0, null],
+      ["1BR", 1, 53.5, null],
+      ["2BR", 2, 75.0, null],
+      ["3BR", 3, 102.0, "Căn góc lớn"],
+    ];
+    const stackMap = new Map<string, string>();
+    for (const tId of [towerB1Id, towerB2Id]) {
+      stackSpecs.forEach(([aptType, bathrooms, areaSqm, stackNotes], idx) => {
+        const num = idx + 1;
+        const sId = crypto.randomUUID();
+        stackMap.set(`${tId}:${num}`, sId);
+        db.apartment_stacks.push({
+          id: sId,
+          workspace_id: wsId,
+          tower_id: tId,
+          stack_number: num,
+          apartment_type: aptType,
+          bathroom_count: bathrooms,
+          area_sqm: areaSqm,
+          layout_object_key: null,
+          notes: stackNotes,
+          created_by: ownerId,
+          updated_by: ownerId,
+          created_at: nowIso(),
+          updated_at: nowIso(),
+          deleted_at: null,
+          deleted_by: null,
+        });
+      });
+    }
 
-    // Apartments across all 5 statuses
-    const apt1205AId = crypto.randomUUID();
-    db.apartments.push(
-      {
-        id: apt1205AId, workspace_id: wsId, tower_id: towerAId, floor_id: floorMap.get(`${towerAId}:12`)!, stack_id: stackA05,
-        apartment_number: 5, apartment_code: "1205-A", status: "owner_occupied",
-        apartment_type_override: null, area_sqm_override: null,
-        contact_name: "Nguyễn Văn An", contact_phone: "0901234567", contact_email: "an.nguyen@example.com", contact_notes: "Thành viên tổ dân phố",
-        handover_date: "2024-06-15", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
-      },
-      {
-        id: crypto.randomUUID(), workspace_id: wsId, tower_id: towerAId, floor_id: floorMap.get(`${towerAId}:3`)!, stack_id: stackA01,
-        apartment_number: 1, apartment_code: "0301-A", status: "rented",
-        apartment_type_override: null, area_sqm_override: null,
-        contact_name: "Trần Thị Bình", contact_phone: "0912345678", contact_email: null, contact_notes: "Hợp đồng thuê 1 năm",
-        handover_date: "2024-05-01", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
-      },
-      {
-        id: crypto.randomUUID(), workspace_id: wsId, tower_id: towerBId, floor_id: floorMap.get(`${towerBId}:8`)!, stack_id: stackB02,
-        apartment_number: 2, apartment_code: "0802-B", status: "vacant",
-        apartment_type_override: "Studio", area_sqm_override: 49.5,
-        contact_name: "Lê Minh Hoàng", contact_phone: "0988777666", contact_email: null, contact_notes: "Liên hệ cũ lưu lại khi để trống",
-        handover_date: "2024-08-10", notes: "Đã nhận nhà nhưng chưa ở", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
-      },
-      {
-        id: crypto.randomUUID(), workspace_id: wsId, tower_id: towerBId, floor_id: floorMap.get(`${towerBId}:15`)!, stack_id: stackB02,
-        apartment_number: 2, apartment_code: "1502-B", status: "not_handed_over",
-        apartment_type_override: null, area_sqm_override: null,
-        contact_name: null, contact_phone: null, contact_email: null, contact_notes: null,
-        handover_date: null, notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
-      },
-      {
-        id: crypto.randomUUID(), workspace_id: wsId, tower_id: towerAId, floor_id: floorMap.get(`${towerAId}:5`)!, stack_id: stackA01,
-        apartment_number: 1, apartment_code: "0501-A", status: "unknown",
-        apartment_type_override: null, area_sqm_override: null,
-        contact_name: null, contact_phone: null, contact_email: null, contact_notes: null,
-        handover_date: null, notes: "Cần xác minh tình trạng cư trú", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
-      },
-    );
+    // Apartments: 2 tòa x 20 tầng x 11 căn = 440 căn hộ
+    const sampleNames = [
+      "Nguyễn Văn An", "Trần Thị Bình", "Lê Minh Hoàng", "Phạm Thu Hà",
+      "Vũ Quang Huy", "Đặng Ngọc Lan", "Bùi Quốc Tuấn", "Hoàng Mỹ Linh",
+      "Đỗ Thanh Tùng", "Ngô Bảo Châu", "Phan Gia Bảo",
+    ];
+    let apt1205B1Id = "";
+    const towerEntries: Array<[string, string, number]> = [
+      [towerB1Id, "B1", 0],
+      [towerB2Id, "B2", 1],
+    ];
+    for (const [tId, tCode, tOffset] of towerEntries) {
+      for (let f = 2; f <= 21; f += 1) {
+        const fid = floorMap.get(`${tId}:${f}`)!;
+        for (let u = 1; u <= 11; u += 1) {
+          const id = crypto.randomUUID();
+          const code = formatApartmentCode(f, u, tCode);
+          const stackId = stackMap.get(`${tId}:${u}`)!;
+          const seedIndex = (tOffset * 220) + ((f - 2) * 11) + (u - 1);
+          const contactNameBase = sampleNames[(seedIndex + u) % sampleNames.length];
+          const contactPhoneBase = `09${String(10000000 + seedIndex * 137 + u).slice(0, 8)}`;
+
+          let status: "owner_occupied" | "rented" | "vacant" | "not_handed_over" | "unknown";
+          let contactName: string | null = null;
+          let contactPhone: string | null = null;
+          let contactEmail: string | null = null;
+          let contactNotes: string | null = null;
+          let tenantName: string | null = null;
+          let tenantPhone: string | null = null;
+          let tenantEmail: string | null = null;
+          let handoverDate: string | null = null;
+          let notes: string | null = null;
+          let typeOverride: string | null = null;
+          let areaOverride: number | null = null;
+
+          if (tCode === "B1" && f === 12 && u === 5) {
+            apt1205B1Id = id;
+            status = "owner_occupied";
+            contactName = "Nguyễn Văn An";
+            contactPhone = "0901234567";
+            contactEmail = "an.nguyen@example.com";
+            contactNotes = "Thành viên tổ dân phố";
+            handoverDate = "2024-06-15";
+          } else if (tCode === "B1" && f === 3 && u === 1) {
+            status = "rented";
+            contactName = "Trần Thị Bình";
+            contactPhone = "0912345678";
+            contactEmail = "binh.tran@example.com";
+            tenantName = "Phạm Quốc Khánh";
+            tenantPhone = "0938112233";
+            tenantEmail = "khanh.pham@example.com";
+            contactNotes = "Hợp đồng thuê 1 năm";
+            handoverDate = "2024-05-01";
+          } else if (tCode === "B2" && f === 8 && u === 2) {
+            status = "vacant";
+            typeOverride = "Studio";
+            areaOverride = 49.5;
+            contactName = "Lê Minh Hoàng";
+            contactPhone = "0988777666";
+            contactNotes = "Liên hệ cũ lưu lại khi để trống";
+            handoverDate = "2024-08-10";
+            notes = "Đã nhận nhà nhưng chưa ở";
+          } else {
+            const mod = (f * 3 + u + tOffset * 2) % 11;
+            if (mod <= 4) {
+              status = "owner_occupied";
+              contactName = contactNameBase;
+              contactPhone = contactPhoneBase;
+              handoverDate = `2024-0${((f + u) % 6) + 3}-${String(((f + u) % 18) + 10)}`;
+            } else if (mod <= 7) {
+              status = "rented";
+              contactName = contactNameBase;
+              contactPhone = contactPhoneBase;
+              tenantName = sampleNames[(seedIndex + u + 4) % sampleNames.length];
+              tenantPhone = `09${String(30000000 + seedIndex * 149 + u).slice(0, 8)}`;
+              handoverDate = `2024-0${((f + u) % 5) + 4}-${String(((f * 2 + u) % 18) + 10)}`;
+            } else if (mod === 8) {
+              status = "vacant";
+              handoverDate = "2024-09-12";
+              if (u % 2 === 0) {
+                contactName = contactNameBase;
+                contactPhone = contactPhoneBase;
+              }
+            } else if (mod === 9) {
+              status = "not_handed_over";
+            } else {
+              status = "unknown";
+            }
+          }
+
+          db.apartments.push({
+            id,
+            workspace_id: wsId,
+            tower_id: tId,
+            floor_id: fid,
+            stack_id: stackId,
+            apartment_number: u,
+            apartment_code: code,
+            status,
+            apartment_type_override: typeOverride,
+            bathroom_count_override: null,
+            area_sqm_override: areaOverride,
+            contact_name: contactName,
+            contact_phone: contactPhone,
+            contact_email: contactEmail,
+            contact_notes: contactNotes,
+            tenant_name: tenantName,
+            tenant_phone: tenantPhone,
+            tenant_email: tenantEmail,
+            handover_date: handoverDate,
+            notes,
+            created_by: ownerId,
+            updated_by: ownerId,
+            created_at: nowIso(),
+            updated_at: nowIso(),
+            deleted_at: null,
+            deleted_by: null,
+          });
+        }
+      }
+    }
 
     // Management board members
     db.management_board_members.push(
-      { id: crypto.randomUUID(), workspace_id: wsId, full_name: "Nguyễn Văn An", position: "Trưởng ban", phone: "0901234567", email: "an.nguyen@example.com", apartment_id: apt1205AId, start_date: "2025-01-01", end_date: null, active: true, notes: "Phụ trách chung & kỹ thuật", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, full_name: "Nguyễn Văn An", position: "Trưởng ban", phone: "0901234567", email: "an.nguyen@example.com", apartment_id: apt1205B1Id, start_date: "2025-01-01", end_date: null, active: true, notes: "Phụ trách chung & kỹ thuật", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
       { id: crypto.randomUUID(), workspace_id: wsId, full_name: "Phạm Thu Hà", position: "Phó ban", phone: "0903456789", email: "ha.pham@example.com", apartment_id: null, start_date: "2025-01-01", end_date: null, active: true, notes: "Phụ trách tài chính & cư dân", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
     );
 
+    const towerAId = towerB1Id;
+    const apt1205AId = apt1205B1Id;
+
     // Finance
+    const maintFund = db.funds.find((f) => f.kind === "maintenance")!;
     const opFund = db.funds.find((f) => f.kind === "operation")!;
     const boardFund = db.funds.find((f) => f.kind === "board")!;
+    maintFund.opening_balance = 3_200_000_000;
+    maintFund.opening_balance_date = `${todayVnIso().slice(0, 4)}-01-01`;
     opFund.opening_balance = 450_000_000;
     opFund.opening_balance_date = `${todayVnIso().slice(0, 4)}-01-01`;
     boardFund.opening_balance = 35_000_000;
     boardFund.opening_balance_date = `${todayVnIso().slice(0, 4)}-01-01`;
 
     const yr = Number(todayVnIso().slice(0, 4));
-    db.maintenance_limits.push({
-      id: crypto.randomUUID(),
-      workspace_id: wsId,
-      year: yr,
-      annual_limit: 600_000_000,
-      source_notes: `Nghị quyết hội nghị nhà chung cư năm ${yr}`,
-      created_by: ownerId,
-      updated_by: ownerId,
-      created_at: nowIso(),
-      updated_at: nowIso(),
-      deleted_at: null,
-      deleted_by: null,
-    });
+    db.maintenance_limits.push(
+      {
+        id: crypto.randomUUID(),
+        workspace_id: wsId,
+        year: yr,
+        annual_limit: 600_000_000,
+        source_notes: `Nghị quyết hội nghị nhà chung cư năm ${yr}`,
+        created_by: ownerId,
+        updated_by: ownerId,
+        created_at: nowIso(),
+        updated_at: nowIso(),
+        deleted_at: null,
+        deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(),
+        workspace_id: wsId,
+        year: yr - 1,
+        annual_limit: 420_000_000,
+        source_notes: `Nghị quyết hội nghị nhà chung cư năm ${yr - 1}`,
+        created_by: ownerId,
+        updated_by: ownerId,
+        created_at: nowIso(),
+        updated_at: nowIso(),
+        deleted_at: null,
+        deleted_by: null,
+      },
+    );
 
     const sysPumpId = crypto.randomUUID();
-    const sysLiftId = crypto.randomUUID();
+    const sysLiftB1P1Id = crypto.randomUUID();
+    const sysLiftB1P2Id = crypto.randomUUID();
+    const sysLiftB2P1Id = crypto.randomUUID();
+    const sysFireId = crypto.randomUUID();
+    const sysGenId = crypto.randomUUID();
     db.technical_systems.push(
-      { id: sysPumpId, workspace_id: wsId, name: "Hệ thống bơm cấp nước Tháp A", category: "Cấp nước", location: "Tầng hầm B2 - Tháp A", status: "active", notes: "2 bơm biến tần chính", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
-      { id: sysLiftId, workspace_id: wsId, name: "Cụm thang máy Mitsubishi Tháp A", category: "Thang máy", location: "Sảnh lõi A", status: "under_maintenance", notes: "Đang theo dõi cửa tầng 12", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: sysLiftB1P1Id, workspace_id: wsId, name: "Thang máy P1 - Tòa B1", category: "Thang máy", location: "Lõi thang Tòa B1", status: "active", notes: "Tải trọng 1.000 kg (13 người), phục vụ tầng B2–20", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: sysLiftB1P2Id, workspace_id: wsId, name: "Thang máy P2 - Tòa B1", category: "Thang máy", location: "Lõi thang Tòa B1", status: "under_maintenance", notes: "Đang theo dõi cảm biến cửa cabin tầng 12", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: sysLiftB2P1Id, workspace_id: wsId, name: "Thang máy P1 - Tòa B2", category: "Thang máy", location: "Lõi thang Tòa B2", status: "active", notes: "Thang khách tốc độ cao 1.75 m/s", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: sysPumpId, workspace_id: wsId, name: "Hệ thống bơm nước sinh hoạt", category: "Cấp nước", location: "Tầng hầm B2 - Phòng bơm trung tâm", status: "active", notes: "2 bơm biến tần chính luân phiên cấp bể mái B1-B2", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: sysFireId, workspace_id: wsId, name: "Hệ thống PCCC & Báo cháy trung tâm", category: "PCCC & Báo cháy", location: "Tầng hầm B1 & Toàn khu B1-B2", status: "active", notes: "Gồm bơm chữa cháy điện, bơm diesel và tủ trung tâm", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: sysGenId, workspace_id: wsId, name: "Máy phát điện dự phòng 800kVA", category: "Hệ thống điện", location: "Tầng hầm B2 - Phòng máy phát", status: "active", notes: "Cấp nguồn tự động ATS khi mất điện lưới", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
     );
 
     const assetPumpId = crypto.randomUUID();
+    const assetPump2Id = crypto.randomUUID();
+    const assetLiftP1Id = crypto.randomUUID();
     const assetLiftId = crypto.randomUUID();
+    const assetLiftB2Id = crypto.randomUUID();
+    const assetFirePanelId = crypto.randomUUID();
+    const assetGenId = crypto.randomUUID();
     db.assets.push(
-      { id: assetPumpId, workspace_id: wsId, system_id: sysPumpId, name: "Bơm tăng áp Grundfos P01", asset_code: "PUMP-A-01", location: "Phòng bơm B2", manufacturer_model: "Grundfos CR 32-4", serial_number: "GF-2024-8891", vendor: "Cơ điện Minh Phát", purchase_date: "2024-03-10", warranty_until: "2027-03-10", warranty_contract: "HD-BT-2024-09", status: "active", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
-      { id: assetLiftId, workspace_id: wsId, system_id: sysLiftId, name: "Thang máy khách A2", asset_code: "LIFT-A-02", location: "Tháp A", manufacturer_model: "Mitsubishi Nexiez", serial_number: "MT-2023-442", vendor: "Thang máy Phương Đông", purchase_date: "2023-11-01", warranty_until: "2026-11-01", warranty_contract: "HD-TM-2025", status: "under_maintenance", notes: "Kiểm định định kỳ mỗi năm", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: assetLiftP1Id, workspace_id: wsId, system_id: sysLiftB1P1Id, name: "Thang máy khách Mitsubishi P1-B1", asset_code: "LIFT-B1-01", location: "Tòa B1", manufacturer_model: "Mitsubishi Nexiez GPX", serial_number: "MT-2023-441", vendor: "Thang máy Phương Đông", purchase_date: "2023-11-01", warranty_until: "2027-11-01", warranty_contract: "HD-TM-2025", status: "active", notes: "Vận hành ổn định", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: assetLiftId, workspace_id: wsId, system_id: sysLiftB1P2Id, name: "Thang máy khách Mitsubishi P2-B1", asset_code: "LIFT-B1-02", location: "Tòa B1", manufacturer_model: "Mitsubishi Nexiez GPX", serial_number: "MT-2023-442", vendor: "Thang máy Phương Đông", purchase_date: "2023-11-01", warranty_until: "2027-11-01", warranty_contract: "HD-TM-2025", status: "under_maintenance", notes: "Cần căn chỉnh ray cửa tầng 12", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: assetLiftB2Id, workspace_id: wsId, system_id: sysLiftB2P1Id, name: "Thang máy khách Mitsubishi P1-B2", asset_code: "LIFT-B2-01", location: "Tòa B2", manufacturer_model: "Mitsubishi Nexiez GPX", serial_number: "MT-2023-511", vendor: "Thang máy Phương Đông", purchase_date: "2023-11-15", warranty_until: "2027-11-15", warranty_contract: "HD-TM-2025", status: "active", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: assetPumpId, workspace_id: wsId, system_id: sysPumpId, name: "Bơm tăng áp Grundfos P01", asset_code: "PUMP-B1-01", location: "Phòng bơm B2", manufacturer_model: "Grundfos CR 32-4", serial_number: "GF-2024-8891", vendor: "Cơ điện Minh Phát", purchase_date: "2024-03-10", warranty_until: "2027-03-10", warranty_contract: "HD-BT-2024-09", status: "active", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: assetPump2Id, workspace_id: wsId, system_id: sysPumpId, name: "Bơm cấp nước sinh hoạt P02", asset_code: "PUMP-B1-02", location: "Phòng bơm B2", manufacturer_model: "Grundfos CR 32-4", serial_number: "GF-2024-8892", vendor: "Cơ điện Minh Phát", purchase_date: "2024-03-10", warranty_until: "2027-03-10", warranty_contract: "HD-BT-2024-09", status: "active", notes: "Chạy dự phòng luân phiên", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: assetFirePanelId, workspace_id: wsId, system_id: sysFireId, name: "Tủ trung tâm báo cháy Notifier NFS2", asset_code: "FIRE-CTRL-01", location: "Phòng trực kỹ thuật B1", manufacturer_model: "Notifier NFS2-3030", serial_number: "NF-2024-109", vendor: "An Toàn PCCC Sài Gòn", purchase_date: "2024-01-20", warranty_until: "2028-01-20", warranty_contract: "HD-PCCC-2024", status: "active", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: assetGenId, workspace_id: wsId, system_id: sysGenId, name: "Tổ máy phát Cummins C800", asset_code: "GEN-B2-01", location: "Phòng máy phát B2", manufacturer_model: "Cummins C800D5", serial_number: "CM-2023-8002", vendor: "Năng Lượng Việt", purchase_date: "2023-12-05", warranty_until: "2027-12-05", warranty_contract: "HD-MPD-2024", status: "active", notes: "Dung tích bồn dầu 1.500L", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
     );
+    const sysLiftId = sysLiftB1P2Id;
 
     const txOpIn = crypto.randomUUID();
     const txOpOut = crypto.randomUUID();
     db.fund_transactions.push(
-      { id: txOpIn, workspace_id: wsId, fund_id: opFund.id, transaction_type: "income", amount: 185_000_000, transaction_date: todayVnIso(-5), source_or_purpose: "Thu phí quản lý tháng hiện tại", category: "Phí quản lý / Đóng góp", description: "BQL chuyển khoản đối soát đợt 1", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(-50000), updated_at: nowIso(-50000), deleted_at: null, deleted_by: null },
-      { id: txOpOut, workspace_id: wsId, fund_id: opFund.id, transaction_type: "expense", amount: 42_500_000, transaction_date: todayVnIso(-2), source_or_purpose: "Thanh toán điện chiếu sáng & bơm khu chung", category: "Sửa chữa kỹ thuật", description: "Hóa đơn EVN kỳ gần nhất", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-20000), updated_at: nowIso(-20000), deleted_at: null, deleted_by: null },
-      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: boardFund.id, transaction_type: "expense", amount: 6_000_000, transaction_date: todayVnIso(-3), source_or_purpose: "Phụ cấp họp BQT tháng", category: "Phụ cấp & Hoạt động BQT", description: "Chi theo quy chế tài chính BQT", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-30000), updated_at: nowIso(-30000), deleted_at: null, deleted_by: null },
+      { id: txOpIn, workspace_id: wsId, fund_id: opFund.id, transaction_type: "income", amount: 185_000_000, transaction_date: todayVnIso(-12), source_or_purpose: "Thu phí quản lý tháng hiện tại", counterparty: "Cư dân Tòa B1 & B2", status: "completed", category: "Phí quản lý / Đóng góp", description: "BQL chuyển khoản đối soát đợt 1", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(-120000), updated_at: nowIso(-120000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: opFund.id, transaction_type: "income", amount: 64_000_000, transaction_date: todayVnIso(-7), source_or_purpose: "Thu phí giữ xe & dịch vụ tầng hầm", counterparty: "Đơn vị vận hành BQL", status: "completed", category: "Phí quản lý / Đóng góp", description: "Doanh thu bãi xe tháng trước", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-70000), updated_at: nowIso(-70000), deleted_at: null, deleted_by: null },
+      { id: txOpOut, workspace_id: wsId, fund_id: opFund.id, transaction_type: "expense", amount: 42_500_000, transaction_date: todayVnIso(-4), source_or_purpose: "Thanh toán điện chiếu sáng & bơm khu chung", counterparty: "Điện lực Nhà Bè (EVN)", status: "completed", category: "Sửa chữa kỹ thuật", description: "Hóa đơn EVN kỳ gần nhất", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-40000), updated_at: nowIso(-40000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: opFund.id, transaction_type: "expense", amount: 98_000_000, transaction_date: todayVnIso(-2), source_or_purpose: "Thanh toán dịch vụ vệ sinh & bảo vệ", counterparty: "Công ty An Ninh & Vệ Sinh Xanh", status: "completed", category: "Vệ sinh & Cảnh quan", description: "Hợp đồng vận hành định kỳ tháng", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(-20000), updated_at: nowIso(-20000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: opFund.id, transaction_type: "expense", amount: 8_500_000, transaction_date: todayVnIso(0), source_or_purpose: "Tạm ứng thay đèn LED sảnh thang máy B2", counterparty: "Kỹ thuật viên Lê Văn Hùng", status: "pending", category: "Sửa chữa kỹ thuật", description: "Chờ BQT duyệt chứng từ bàn giao", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-10000), updated_at: nowIso(-10000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: boardFund.id, transaction_type: "income", amount: 25_000_000, transaction_date: todayVnIso(-20), source_or_purpose: "Cấp kinh phí hoạt động BQT quý IV", counterparty: "Quỹ Hoạt động chung cư", status: "completed", category: "Phí quản lý / Đóng góp", description: "Trích chuyển theo quy chế thu chi", notes: null, created_by: ownerId, updated_by: ownerId, created_at: nowIso(-80000), updated_at: nowIso(-80000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: boardFund.id, transaction_type: "expense", amount: 4_500_000, transaction_date: todayVnIso(-9), source_or_purpose: "Chi văn phòng phẩm & in ấn thông báo", counterparty: "Công ty In Ấn Thành Đạt", status: "completed", category: "Phụ cấp & Hoạt động BQT", description: "In tài liệu họp hội nghị nhà chung cư", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-50000), updated_at: nowIso(-50000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: boardFund.id, transaction_type: "expense", amount: 12_000_000, transaction_date: todayVnIso(-3), source_or_purpose: "Phụ cấp họp BQT định kỳ tháng", counterparty: "Thành viên Ban Quản trị", status: "completed", category: "Phụ cấp & Hoạt động BQT", description: "Chi theo quy chế tài chính BQT", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-30000), updated_at: nowIso(-30000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, fund_id: boardFund.id, transaction_type: "expense", amount: 3_200_000, transaction_date: todayVnIso(-1), source_or_purpose: "Chi tiếp đón đoàn kiểm định an toàn PCCC", counterparty: "Thư ký BQT Nguyễn Thị Mai", status: "pending", category: "Phụ cấp & Hoạt động BQT", description: "Đang hoàn thiện hóa đơn", notes: null, created_by: adminId, updated_by: adminId, created_at: nowIso(-15000), updated_at: nowIso(-15000), deleted_at: null, deleted_by: null },
     );
 
     db.maintenance_spending.push(
-      { id: crypto.randomUUID(), workspace_id: wsId, title: "Thay cáp tải thang máy A2", purpose: "Thay thế định kỳ theo khuyến cáo kiểm định", amount: 145_000_000, spending_date: todayVnIso(-10), category: "Thay thế thiết bị", vendor: "Thang máy Phương Đông", tower_id: towerAId, system_id: sysLiftId, asset_id: assetLiftId, status: "spent", notes: "Đã nghiệm thu bàn giao", created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
-      { id: crypto.randomUUID(), workspace_id: wsId, title: "Chống thấm bể nước ngầm B2", purpose: "Dự toán hạng mục Q4", amount: 85_000_000, spending_date: todayVnIso(15), category: "Bảo trì định kỳ", vendor: "Sika Xây Dựng", tower_id: towerAId, system_id: sysPumpId, asset_id: null, status: "planned", notes: "Đang lấy 3 báo giá so sánh", created_by: adminId, updated_by: adminId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, title: "Thay cáp tải thang máy P2 - Tòa B1", purpose: "Thay thế định kỳ theo khuyến cáo kiểm định an toàn", amount: 145_000_000, spending_date: todayVnIso(-10), category: "Thay thế thiết bị", vendor: "Thang máy Phương Đông", tower_id: towerAId, system_id: sysLiftId, asset_id: assetLiftId, status: "spent", notes: "Đã nghiệm thu bàn giao", created_by: ownerId, updated_by: ownerId, created_at: nowIso(-10000), updated_at: nowIso(-10000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, title: "Bảo dưỡng đại tu máy phát điện 800kVA", purpose: "Thay lọc dầu, lọc gió và hiệu chuẩn tủ ATS", amount: 62_000_000, spending_date: todayVnIso(-28), category: "Bảo trì định kỳ", vendor: "Năng Lượng Việt", tower_id: towerAId, system_id: sysGenId, asset_id: assetGenId, status: "spent", notes: "Đã có biên bản thử tải 100%", created_by: ownerId, updated_by: ownerId, created_at: nowIso(-28000), updated_at: nowIso(-28000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, title: "Thay cụm van 1 chiều & biến tần bơm P01", purpose: "Khắc phục sụt áp đường ống trục chính B1-B2", amount: 38_000_000, spending_date: todayVnIso(-45), category: "Sửa chữa lớn", vendor: "Cơ điện Minh Phát", tower_id: towerAId, system_id: sysPumpId, asset_id: assetPumpId, status: "spent", notes: "Bảo hành thiết bị 24 tháng", created_by: adminId, updated_by: adminId, created_at: nowIso(-45000), updated_at: nowIso(-45000), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, title: "Chống thấm bể nước ngầm B2", purpose: "Dự toán hạng mục xử lý cổ ống và thành bể Q4", amount: 85_000_000, spending_date: todayVnIso(15), category: "Bảo trì định kỳ", vendor: "Sika Xây Dựng", tower_id: towerAId, system_id: sysPumpId, asset_id: null, status: "planned", notes: "Đang lấy 3 báo giá so sánh", created_by: adminId, updated_by: adminId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: crypto.randomUUID(), workspace_id: wsId, title: "Sơn chống thấm mái sảnh Tòa B1", purpose: `Quyết toán hạng mục năm ${yr - 1}`, amount: 110_000_000, spending_date: `${yr - 1}-11-18`, category: "Bảo trì định kỳ", vendor: "Xây Dựng Nam Việt", tower_id: towerAId, system_id: null, asset_id: null, status: "spent", notes: `Hoàn tất năm ${yr - 1}`, created_by: ownerId, updated_by: ownerId, created_at: nowIso(-90000), updated_at: nowIso(-90000), deleted_at: null, deleted_by: null },
     );
 
     const issueLeakId = crypto.randomUUID();
     const issueLiftId = crypto.randomUUID();
+    const issueLightId = crypto.randomUUID();
     db.issues.push(
-      { id: issueLeakId, workspace_id: wsId, title: "Rò rỉ đường ống cấp nước hầm B2", description: "Nước thấm nhẹ tại khớp nối van chính gần bơm P01", category: "Cấp thoát nước", location: "Tầng hầm B2 - Tháp A", source: "personal_observation", responsible_party: "Kỹ thuật BQL", resolution_details: null, notes: "Đã kê khay hứng tạm", priority: "high", status: "in_progress", system_id: sysPumpId, asset_id: assetPumpId, apartment_id: null, inspection_item_id: null, reported_at: nowIso(-86400000), resolved_at: null, created_by: editorId, updated_by: editorId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
-      { id: issueLiftId, workspace_id: wsId, title: "Cửa thang máy A2 tầng 12 đóng hơi rung", description: "Cư dân phản ánh có tiếng kêu nhẹ khi đóng cửa", category: "Thang máy", location: "Tầng 12 - Tháp A", source: "resident_feedback", responsible_party: "Thang máy Phương Đông", resolution_details: null, notes: null, priority: "medium", status: "open", system_id: sysLiftId, asset_id: assetLiftId, apartment_id: apt1205AId, inspection_item_id: null, reported_at: nowIso(-3600000), resolved_at: null, created_by: adminId, updated_by: adminId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: issueLeakId, workspace_id: wsId, title: "Rò rỉ đường ống cấp nước hầm B2", description: "Nước thấm nhẹ tại khớp nối van chính gần bơm P01, cần thay gioăng và siết lại mặt bích trong tuần.", category: "Cấp thoát nước", location: "Tầng hầm B2 - Tòa B1", source: "personal_observation", responsible_party: "Kỹ thuật BQL", resolution_details: null, notes: "Đã kê khay hứng tạm", priority: "high", status: "in_progress", system_id: sysPumpId, asset_id: assetPumpId, apartment_id: null, inspection_item_id: null, reported_at: nowIso(-86400000), resolved_at: null, created_by: editorId, updated_by: editorId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: issueLiftId, workspace_id: wsId, title: "Cửa thang máy P2 B1 tầng 12 đóng hơi rung", description: "Cư dân phản ánh có tiếng kêu nhẹ khi đóng mở cửa cabin tại tầng 12, đã báo nhà thầu Phương Đông kiểm tra.", category: "Thang máy", location: "Tầng 12 - Tòa B1", source: "resident_feedback", responsible_party: "Thang máy Phương Đông", resolution_details: null, notes: null, priority: "medium", status: "open", system_id: sysLiftId, asset_id: assetLiftId, apartment_id: apt1205AId, inspection_item_id: null, reported_at: nowIso(-3600000), resolved_at: null, created_by: adminId, updated_by: adminId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
+      { id: issueLightId, workspace_id: wsId, title: "Đèn sảnh thang máy B2 tầng 5 giảm sáng", description: "2 bóng LED downlight sảnh B2 bị yếu sáng, cần BQL lên danh sách thay thế theo đợt bảo trì chiếu sáng.", category: "Hệ thống điện", location: "Tầng 5 - Tòa B2", source: "bql_report", responsible_party: "Kỹ thuật BQL", resolution_details: null, notes: null, priority: "low", status: "open", system_id: sysGenId, asset_id: null, apartment_id: null, inspection_item_id: null, reported_at: nowIso(-172800000), resolved_at: null, created_by: adminId, updated_by: adminId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null },
     );
 
     const maintId = crypto.randomUUID();
-    db.maintenance_records.push({
-      id: maintId, workspace_id: wsId, asset_id: assetPumpId, system_id: sysPumpId, issue_id: issueLeakId, tower_id: towerAId,
-      title: "Bảo dưỡng & siết lại mặt bích bơm P01", scheduled_at: todayVnIso(2), completed_at: null, recurrence: "quarterly",
-      vendor: "Cơ điện Minh Phát", cost: 4_500_000, status: "planned", notes: "Kết hợp thay gioăng cao su",
-      created_by: editorId, updated_by: editorId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
-    });
+    db.maintenance_records.push(
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, asset_id: assetLiftId, system_id: sysLiftB1P2Id, issue_id: issueLiftId, tower_id: towerB1Id,
+        title: "Hiệu chỉnh cửa tầng 12 thang máy P2", scheduled_at: todayVnIso(0), completed_at: null, recurrence: "none",
+        vendor: "Thang máy Phương Đông", cost: 2_800_000, status: "in_progress",
+        notes: "Kiểm tra puly dẫn động, vệ sinh rãnh trượt cửa tầng 12 và cân chỉnh cảm biến photocell.",
+        created_by: adminId, updated_by: adminId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: maintId, workspace_id: wsId, asset_id: assetPumpId, system_id: sysPumpId, issue_id: issueLeakId, tower_id: towerB1Id,
+        title: "Bảo dưỡng & siết lại mặt bích bơm P01", scheduled_at: todayVnIso(2), completed_at: null, recurrence: "quarterly",
+        vendor: "Cơ điện Minh Phát", cost: 4_500_000, status: "planned",
+        notes: "Siết lại mặt bích đầu đẩy bơm P01, thay gioăng cao su chịu áp và kiểm tra van một chiều.",
+        created_by: editorId, updated_by: editorId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, asset_id: assetFirePanelId, system_id: sysFireId, issue_id: null, tower_id: towerB1Id,
+        title: "Kiểm tra áp suất bình khí & đầu báo khói PCCC", scheduled_at: todayVnIso(5), completed_at: null, recurrence: "monthly",
+        vendor: "An Toàn PCCC Sài Gòn", cost: 6_200_000, status: "planned",
+        notes: "Kiểm tra tủ trung tâm báo cháy Notifier, đo áp suất đường ống chữa cháy vách tường và test chuông còi.",
+        created_by: adminId, updated_by: adminId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, asset_id: assetGenId, system_id: sysGenId, issue_id: null, tower_id: towerB1Id,
+        title: "Chạy thử tải máy phát điện dự phòng", scheduled_at: todayVnIso(-7), completed_at: todayVnIso(-7), recurrence: "monthly",
+        vendor: "Năng Lượng Việt", cost: 3_200_000, status: "completed",
+        notes: "Chạy không tải 30 phút, kiểm tra ATS chuyển nguồn, mức dầu nhớt, nước làm mát và điện áp ắc quy.",
+        created_by: editorId, updated_by: editorId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, asset_id: assetLiftP1Id, system_id: sysLiftB1P1Id, issue_id: null, tower_id: towerB1Id,
+        title: "Bảo dưỡng định kỳ thang máy P1 - Tòa B1", scheduled_at: todayVnIso(-14), completed_at: todayVnIso(-14), recurrence: "monthly",
+        vendor: "Thang máy Phương Đông", cost: 3_800_000, status: "completed",
+        notes: "Tra dầu ray dẫn hướng cabin và đối trọng, kiểm tra cáp tải, phanh điện từ và liên lạc cứu hộ.",
+        created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, asset_id: assetLiftB2Id, system_id: sysLiftB2P1Id, issue_id: null, tower_id: towerB2Id,
+        title: "Kiểm định an toàn thang máy P1 - Tòa B2", scheduled_at: todayVnIso(-18), completed_at: todayVnIso(-18), recurrence: "yearly",
+        vendor: "Thang máy Phương Đông", cost: 5_500_000, status: "completed",
+        notes: "Thử tải định kỳ 125% tải trọng, kiểm tra bộ khống chế vượt tốc và cấp tem kiểm định mới.",
+        created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, asset_id: assetPump2Id, system_id: sysPumpId, issue_id: null, tower_id: towerB1Id,
+        title: "Thau rửa bể nước ngầm & bảo trì bơm P02", scheduled_at: todayVnIso(-25), completed_at: todayVnIso(-25), recurrence: "quarterly",
+        vendor: "Cơ điện Minh Phát", cost: 9_800_000, status: "completed",
+        notes: "Vệ sinh khử khuẩn bể nước sinh hoạt B1-B2, kiểm tra phao điện và độ cách điện động cơ bơm P02.",
+        created_by: ownerId, updated_by: ownerId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
+      },
+    );
 
-    // Tasks: overdue, due today, high priority, completed
+    // Tasks: overdue, due today, high/medium/low priority, completed
     db.tasks.push(
       {
         id: crypto.randomUUID(), workspace_id: wsId, title: "Kiểm tra áp lực van PCCC tầng hầm B2", description: "Đối chiếu đồng hồ áp lực từng trục",
@@ -695,11 +963,32 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
         created_by: ownerId, updated_by: ownerId, created_at: nowIso(-4000), updated_at: nowIso(-4000), deleted_at: null, deleted_by: null,
       },
       {
-        id: crypto.randomUUID(), workspace_id: wsId, title: "Gửi thông báo lịch bảo trì thang máy A2", description: "Dán bảng tin sảnh và gửi nhóm cư dân",
+        id: crypto.randomUUID(), workspace_id: wsId, title: "Nghiệm thu sửa cửa thang máy P2 Tòa B1", description: "Giám sát nhà thầu Phương Đông bàn giao sau chỉnh cửa tầng 12",
+        category: "Kỹ thuật", priority: "high", status: "todo", start_date: todayVnIso(0), due_date: todayVnIso(2),
+        completed_at: null, assigned_to: adminId, related_apartment_id: apt1205AId, related_issue_id: issueLiftId, related_asset_id: assetLiftId,
+        related_transaction_id: null, related_maintenance_id: null, notes: "Chụp ảnh nghiệm thu trước khi thanh toán",
+        created_by: adminId, updated_by: adminId, created_at: nowIso(-3500), updated_at: nowIso(-3500), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, title: "Gửi thông báo lịch bảo trì thang máy & bơm nước", description: "Dán bảng tin sảnh và gửi nhóm cư dân B1-B2",
         category: "Cư dân", priority: "medium", status: "waiting", start_date: todayVnIso(0), due_date: todayVnIso(3),
         completed_at: null, assigned_to: ownerId, related_apartment_id: apt1205AId, related_issue_id: issueLiftId, related_asset_id: assetLiftId,
         related_transaction_id: null, related_maintenance_id: null, notes: null,
         created_by: adminId, updated_by: adminId, created_at: nowIso(-3000), updated_at: nowIso(-3000), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, title: "Đối soát biên bản bảo trì hệ thống PCCC quý IV", description: "Kiểm tra chữ ký xác nhận BQL và hồ sơ lưu trữ",
+        category: "BQT", priority: "medium", status: "todo", start_date: todayVnIso(0), due_date: todayVnIso(5),
+        completed_at: null, assigned_to: ownerId, related_apartment_id: null, related_issue_id: null, related_asset_id: assetFirePanelId,
+        related_transaction_id: null, related_maintenance_id: null, notes: null,
+        created_by: ownerId, updated_by: ownerId, created_at: nowIso(-2000), updated_at: nowIso(-2000), deleted_at: null, deleted_by: null,
+      },
+      {
+        id: crypto.randomUUID(), workspace_id: wsId, title: "Đôn đốc BQL bổ sung nhật ký thay đèn khu B2", description: "Tổng hợp các điểm đèn yếu sáng tầng 5-8 B2",
+        category: "Kỹ thuật", priority: "low", status: "waiting", start_date: todayVnIso(0), due_date: todayVnIso(7),
+        completed_at: null, assigned_to: editorId, related_apartment_id: null, related_issue_id: issueLightId, related_asset_id: null,
+        related_transaction_id: null, related_maintenance_id: null, notes: null,
+        created_by: adminId, updated_by: adminId, created_at: nowIso(-1000), updated_at: nowIso(-1000), deleted_at: null, deleted_by: null,
       },
     );
 
@@ -707,7 +996,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     const inspId = crypto.randomUUID();
     db.inspections.push({
       id: inspId, workspace_id: wsId, title: "Kiểm tra tầng hầm B1-B2 định kỳ tuần", template_name: "Tầng hầm",
-      area_location: "Tầng hầm Tháp A", tower_id: towerAId, inspected_at: todayVnIso(), status: "in_progress",
+      area_location: "Tầng hầm Tòa B1", tower_id: towerAId, inspected_at: todayVnIso(), status: "in_progress",
       notes: "Đi kiểm tra cùng kỹ thuật trưởng BQL", created_by: editorId, updated_by: editorId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
     });
     db.inspection_items.push(
@@ -719,7 +1008,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     // Quick capture draft
     db.quick_capture_drafts.push({
       id: crypto.randomUUID(), workspace_id: wsId, kind: "note",
-      title: "Đèn hành lang tầng 9 Tháp B nhấp nháy",
+      title: "Đèn hành lang tầng 9 Tòa B2 nhấp nháy",
       content: "Ghi nhanh khi đi kiểm tra buổi tối, cần nhắc BQL thay bóng.",
       status: "draft", converted_entity_type: null, converted_entity_id: null,
       created_by: editorId, updated_by: editorId, created_at: nowIso(), updated_at: nowIso(), deleted_at: null, deleted_by: null,
@@ -750,7 +1039,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
   function hasPermission(wsId: string, userId: string, mod: string, act: string): boolean {
     const member = isWorkspaceMember(wsId, userId);
     if (!member) return false;
-    if (member.role === "owner" || member.role === "admin") return true;
+    if (member.role === "owner" || member.role === "admin" || Boolean(member.is_system_admin)) return true;
     const rule = db.role_permissions.find(
       (rp) => rp.workspace_id === wsId && rp.role === member.role && rp.module === mod && rp.action === act,
     );
@@ -759,7 +1048,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
   function isAdmin(wsId: string, userId: string): boolean {
     const member = isWorkspaceMember(wsId, userId);
-    return member?.role === "owner" || member?.role === "admin";
+    return member?.role === "owner" || member?.role === "admin" || Boolean(member?.is_system_admin);
   }
 
   function parseFilterValue(raw: string): { op: string; val: string } {
@@ -768,34 +1057,50 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     return { op: raw.slice(0, idx), val: raw.slice(idx + 1) };
   }
 
+  function matchesCondition(cell: unknown, op: string, val: string): boolean {
+    if (op === "eq") {
+      if (val === "true") return cell === true;
+      if (val === "false") return cell === false;
+      return String(cell ?? "") === val;
+    }
+    if (op === "is") {
+      if (val === "null") return cell === null || cell === undefined;
+      if (val === "not.null") return cell !== null && cell !== undefined;
+    }
+    if (op === "ilike") {
+      const needle = val.replace(/\*/g, "").toLowerCase();
+      return String(cell ?? "").toLowerCase().includes(needle);
+    }
+    if (op === "in") {
+      const inner = val.replace(/^\(|\)$/g, "");
+      const allowed = new Set(inner ? inner.split(",") : []);
+      return allowed.has(String(cell ?? ""));
+    }
+    if (op === "lt") return String(cell ?? "") < val;
+    if (op === "lte") return String(cell ?? "") <= val;
+    if (op === "gt") return String(cell ?? "") > val;
+    if (op === "gte") return String(cell ?? "") >= val;
+    return true;
+  }
+
   function matchesFilters(row: Record<string, unknown>, params: URLSearchParams): boolean {
     for (const [key, raw] of params.entries()) {
       if (["select", "order", "limit", "offset", "on_conflict"].includes(key)) continue;
-      const { op, val } = parseFilterValue(raw);
-      const cell = row[key];
-      if (op === "eq") {
-        if (val === "true") { if (cell !== true) return false; }
-        else if (val === "false") { if (cell !== false) return false; }
-        else if (String(cell ?? "") !== val) return false;
-      } else if (op === "is") {
-        if (val === "null" && cell !== null && cell !== undefined) return false;
-        if (val === "not.null" && (cell === null || cell === undefined)) return false;
-      } else if (op === "ilike") {
-        const needle = val.replace(/\*/g, "").toLowerCase();
-        if (!String(cell ?? "").toLowerCase().includes(needle)) return false;
-      } else if (op === "in") {
-        const inner = val.replace(/^\(|\)$/g, "");
-        const allowed = new Set(inner ? inner.split(",") : []);
-        if (!allowed.has(String(cell ?? ""))) return false;
-      } else if (op === "lt") {
-        if (!(String(cell ?? "") < val)) return false;
-      } else if (op === "lte") {
-        if (!(String(cell ?? "") <= val)) return false;
-      } else if (op === "gt") {
-        if (!(String(cell ?? "") > val)) return false;
-      } else if (op === "gte") {
-        if (!(String(cell ?? "") >= val)) return false;
+      if (key === "or") {
+        const inner = raw.trim().replace(/^\(|\)$/g, "");
+        const branches = inner.split(",").map((b) => b.trim()).filter(Boolean);
+        const anyMatched = branches.some((branch) => {
+          const dot1 = branch.indexOf(".");
+          if (dot1 <= 0) return false;
+          const col = branch.slice(0, dot1);
+          const { op, val } = parseFilterValue(branch.slice(dot1 + 1));
+          return matchesCondition(row[col], op, val);
+        });
+        if (!anyMatched) return false;
+        continue;
       }
+      const { op, val } = parseFilterValue(raw);
+      if (!matchesCondition(row[key], op, val)) return false;
     }
     return true;
   }
@@ -831,7 +1136,9 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
         if (av == null && bv == null) continue;
         if (av == null) return c.nullsLast ? 1 : -1;
         if (bv == null) return c.nullsLast ? -1 : 1;
-        const cmp = String(av).localeCompare(String(bv));
+        const cmp = typeof av === "number" && typeof bv === "number"
+          ? av - bv
+          : String(av).localeCompare(String(bv));
         if (cmp !== 0) return c.desc ? -cmp : cmp;
       }
       return 0;
@@ -847,8 +1154,12 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
         const txs = db.fund_transactions
           .filter((t) => t.workspace_id === wsId && t.fund_id === f.id && t.deleted_at == null)
           .sort((a, b) => String(b.transaction_date).localeCompare(String(a.transaction_date)) || String(b.created_at).localeCompare(String(a.created_at)));
-        const income = txs.filter((t) => t.transaction_type === "income").reduce((s, t) => s + Number(t.amount), 0);
-        const expense = txs.filter((t) => t.transaction_type === "expense").reduce((s, t) => s + Number(t.amount), 0);
+        const completedTxs = txs.filter((t) => (t.status ?? "completed") === "completed");
+        const pendingTxs = txs.filter((t) => t.status === "pending");
+        const income = completedTxs.filter((t) => t.transaction_type === "income").reduce((s, t) => s + Number(t.amount), 0);
+        const expense = completedTxs.filter((t) => t.transaction_type === "expense").reduce((s, t) => s + Number(t.amount), 0);
+        const pendingIncome = pendingTxs.filter((t) => t.transaction_type === "income").reduce((s, t) => s + Number(t.amount), 0);
+        const pendingExpense = pendingTxs.filter((t) => t.transaction_type === "expense").reduce((s, t) => s + Number(t.amount), 0);
         const latest = txs[0]
           ? {
               id: txs[0].id,
@@ -856,6 +1167,8 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
               amount: txs[0].amount,
               transactionDate: txs[0].transaction_date,
               sourceOrPurpose: txs[0].source_or_purpose,
+              counterparty: txs[0].counterparty ?? null,
+              status: txs[0].status ?? "completed",
             }
           : null;
         return {
@@ -867,10 +1180,25 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           updatedAt: f.updated_at,
           totalIncome: income,
           totalExpense: expense,
+          pendingIncome,
+          pendingExpense,
           currentBalance: Number(f.opening_balance) + income - expense,
           latestTransaction: latest,
         };
       });
+    const maintFund = db.funds.find((f) => f.workspace_id === wsId && f.kind === "maintenance" && f.deleted_at == null);
+    const openingDate = maintFund?.opening_balance_date ? String(maintFund.opening_balance_date) : null;
+    const spentSinceOpening = db.maintenance_spending
+      .filter(
+        (s) =>
+          s.workspace_id === wsId &&
+          s.deleted_at == null &&
+          s.status === "spent" &&
+          (!openingDate || String(s.spending_date) >= openingDate),
+      )
+      .reduce((sum, s) => sum + Number(s.amount), 0);
+    const currentBalance = Number(maintFund?.opening_balance ?? 0) - spentSinceOpening;
+
     const limitRow = db.maintenance_limits.find((m) => m.workspace_id === wsId && m.year === year && m.deleted_at == null);
     const annualLimit = Number(limitRow?.annual_limit ?? 0);
     const yearSpending = db.maintenance_spending.filter(
@@ -879,9 +1207,31 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     const actualSpent = yearSpending.filter((s) => s.status === "spent").reduce((sum, s) => sum + Number(s.amount), 0);
     const planned = yearSpending.filter((s) => s.status === "planned").reduce((sum, s) => sum + Number(s.amount), 0);
     const usagePercent = annualLimit > 0 ? Math.round((actualSpent * 1000) / annualLimit) / 10 : 0;
+    const sortedYearSpending = [...yearSpending].sort((a, b) => {
+      const aPref = a.status === "spent" || String(a.spending_date) <= vnToday ? 0 : 1;
+      const bPref = b.status === "spent" || String(b.spending_date) <= vnToday ? 0 : 1;
+      if (aPref !== bPref) return aPref - bPref;
+      return String(b.spending_date).localeCompare(String(a.spending_date)) || String(b.created_at).localeCompare(String(a.created_at));
+    });
+    const latestSpRow = sortedYearSpending[0];
+    const latestSpending = latestSpRow
+      ? {
+          id: latestSpRow.id,
+          title: latestSpRow.title,
+          amount: latestSpRow.amount,
+          spendingDate: latestSpRow.spending_date,
+          status: latestSpRow.status,
+          vendor: latestSpRow.vendor ?? null,
+        }
+      : null;
     return {
       funds,
       maintenance: {
+        fundId: maintFund?.id ?? null,
+        openingBalance: Number(maintFund?.opening_balance ?? 0),
+        openingBalanceDate: openingDate,
+        fundUpdatedAt: maintFund?.updated_at ?? null,
+        currentBalance,
         annualLimit,
         actualSpent,
         planned,
@@ -889,6 +1239,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
         usagePercent,
         year,
         asOf: vnToday,
+        latestSpending,
       },
     };
   }
@@ -1044,6 +1395,18 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     return { restored: true, workspaceId: wsId, schemaVersion: ver };
   }
 
+  function serializeAuthUser(user: LocalAuthUser) {
+    return {
+      id: user.id,
+      email: user.email,
+      user_metadata: {
+        full_name: user.display_name,
+        phone: user.phone ?? "",
+        avatar_url: user.avatar_url ?? null,
+      },
+    };
+  }
+
   function issueTokens(user: LocalAuthUser) {
     const access_token = `local_at_${crypto.randomBytes(24).toString("hex")}`;
     const refresh_token = `local_rt_${crypto.randomBytes(24).toString("hex")}`;
@@ -1060,7 +1423,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       refresh_token,
       expires_in: expiresIn,
       token_type: "bearer",
-      user: { id: user.id, email: user.email, user_metadata: { full_name: user.display_name } },
+      user: serializeAuthUser(user),
     };
   }
 
@@ -1107,7 +1470,38 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       try {
         const auth = resolveSession(request.headers.get("authorization"));
         if (!auth.user) return jsonRes({ msg: "Invalid session" }, 401);
-        return jsonRes({ id: auth.user.id, email: auth.user.email });
+        return jsonRes(serializeAuthUser(auth.user));
+      } catch {
+        return jsonRes({ msg: "Invalid session" }, 401);
+      }
+    }
+
+    if (p === "/auth/v1/user" && request.method === "PUT") {
+      try {
+        const auth = resolveSession(request.headers.get("authorization"));
+        if (!auth.user) return jsonRes({ msg: "Invalid session" }, 401);
+        const body = await request.json() as { password?: string; data?: Record<string, unknown> };
+        if (typeof body.password === "string") {
+          if (body.password.length < 6) {
+            return jsonRes({ msg: "Mật khẩu mới phải có tối thiểu 6 ký tự." }, 422);
+          }
+          auth.user.password = body.password;
+        }
+        if (body.data && typeof body.data === "object") {
+          if (typeof body.data.full_name === "string" && body.data.full_name.trim()) {
+            auth.user.display_name = body.data.full_name.trim();
+          }
+          if (typeof body.data.phone === "string") {
+            auth.user.phone = body.data.phone.trim();
+          }
+          if (body.data.avatar_url !== undefined) {
+            auth.user.avatar_url = typeof body.data.avatar_url === "string" && body.data.avatar_url.trim()
+              ? body.data.avatar_url.trim()
+              : null;
+          }
+        }
+        persist();
+        return jsonRes(serializeAuthUser(auth.user));
       } catch {
         return jsonRes({ msg: "Invalid session" }, 401);
       }
@@ -1157,6 +1551,8 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
             workspace_id: invite.workspace_id,
             user_id: userId,
             role: invite.role,
+            board_position: invite.role === "admin" ? "Phó ban" : "Thành viên",
+            is_system_admin: false,
             status: "active",
             invited_by: invite.invited_by,
             joined_at: nowIso(),
@@ -1200,17 +1596,37 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
             .filter((m) => m.workspace_id === wsId)
             .map((m) => {
               const u = db.auth_users.find((x) => x.id === m.user_id);
+              const fallbackPos = m.role === "owner" ? "Trưởng ban" : m.role === "admin" ? "Phó ban" : "Thành viên";
               return {
                 user_id: m.user_id,
                 email: u?.email ?? null,
                 display_name: u?.display_name ?? null,
+                phone: u?.phone ?? "",
+                avatar_url: u?.avatar_url ?? null,
                 role: m.role,
+                board_position: m.board_position ?? fallbackPos,
+                is_system_admin: m.is_system_admin ?? (m.role === "owner"),
                 status: m.status,
                 joined_at: m.joined_at,
                 invited_by: m.invited_by,
               };
             });
           return jsonRes(rows);
+        }
+        if (fn === "transfer_system_admin") {
+          if (!auth.isServiceRole) return jsonRes({ message: "Service role required" }, 403);
+          const wsId = String(body.p_workspace_id);
+          const targetUserId = String(body.p_target_user_id);
+          const target = db.workspace_members.find((m) => m.workspace_id === wsId && m.user_id === targetUserId && m.status === "active");
+          if (!target) return jsonRes({ message: "Target must be an active member" }, 400);
+          for (const m of db.workspace_members) {
+            if (m.workspace_id === wsId) {
+              m.is_system_admin = m.user_id === targetUserId;
+              m.updated_at = nowIso();
+            }
+          }
+          persist();
+          return jsonRes(null);
         }
         if (fn === "list_workspace_audit") {
           const wsId = String(body.p_workspace_id);
@@ -1375,6 +1791,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
                 tower_id: tower.id,
                 stack_number: num,
                 apartment_type: null,
+                bathroom_count: null,
                 area_sqm: null,
                 layout_object_key: null,
                 notes: null,
@@ -1389,7 +1806,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
             }
             stackId = String(stack.id);
           }
-          const code = `${String(floor.floor_number).padStart(2, "0")}${String(num).padStart(2, "0")}-${String(tower.code).toUpperCase()}`;
+          const code = formatApartmentCode(Number(floor.floor_number), num, String(tower.code));
           if (db.apartments.some((a) => a.workspace_id === wsId && a.apartment_code === code)) {
             return jsonRes({ message: "Duplicate apartment code" }, 409);
           }
@@ -1413,6 +1830,9 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           updated_at: ts,
           ...(softDeleteTables.has(table) ? { deleted_at: null, deleted_by: null } : {}),
         };
+        if (table === "towers" && row.rented_service_area_sqm === undefined) row.rented_service_area_sqm = 0;
+        if (table === "towers" && !row.community_room_status) row.community_room_status = "free";
+        if (table === "fund_transactions" && !row.status) row.status = "completed";
         if (table === "tasks" && row.status === "completed" && !row.completed_at) row.completed_at = ts;
         if (table === "issues" && !row.reported_at) row.reported_at = ts;
         if (table === "workspace_catalogs" && row.items === undefined) row.items = [];
@@ -1421,11 +1841,21 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
         db[table].push(row);
 
-        // Tower auto floors
+        // Tower auto structure sync (floors, apartment_stacks, apartments)
         if (table === "towers" && !auth.isServiceRole) {
-          const totalFloors = Number(row.total_floors ?? 0);
-          for (let f = 1; f <= totalFloors; f += 1) {
-            if (!db.floors.some((fl) => fl.tower_id === row.id && Number(fl.floor_number) === f)) {
+          const perFloor = row.apartments_per_floor !== undefined && row.apartments_per_floor !== null
+            ? Math.max(0, Number(row.apartments_per_floor))
+            : 0;
+          const targetAptFloors = Math.max(
+            0,
+            Number(row.apartment_floors ?? row.total_floors ?? 0),
+          );
+          const startFloor = row.service_floors !== undefined && row.service_floors !== null
+            ? Math.max(1, Number(row.service_floors) + 1)
+            : 1;
+          for (let i = 0; i < targetAptFloors; i += 1) {
+            const f = startFloor + i;
+            if (!db.floors.some((fl) => fl.tower_id === row.id && Number(fl.floor_number) === f && fl.deleted_at == null)) {
               db.floors.push({
                 id: crypto.randomUUID(),
                 workspace_id: wsId,
@@ -1440,6 +1870,74 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
                 deleted_at: null,
                 deleted_by: null,
               });
+            }
+          }
+          if (perFloor > 0) {
+            const towerFloors = db.floors
+              .filter((fl) => fl.workspace_id === wsId && fl.tower_id === row.id && fl.deleted_at == null)
+              .sort((a, b) => Number(a.floor_number) - Number(b.floor_number));
+            const towerStacks: Array<Record<string, unknown>> = [];
+            for (let sNo = 1; sNo <= perFloor; sNo += 1) {
+              let stack = db.apartment_stacks.find(
+                (st) => st.workspace_id === wsId && st.tower_id === row.id && Number(st.stack_number) === sNo && st.deleted_at == null,
+              );
+              if (!stack) {
+                const spec = DEFAULT_STACK_SPECS[(sNo - 1) % DEFAULT_STACK_SPECS.length];
+                stack = {
+                  id: crypto.randomUUID(),
+                  workspace_id: wsId,
+                  tower_id: row.id,
+                  stack_number: sNo,
+                  apartment_type: spec[0],
+                  bathroom_count: spec[1],
+                  area_sqm: spec[2],
+                  layout_object_key: null,
+                  notes: spec[3],
+                  created_by: actorId,
+                  updated_by: actorId,
+                  created_at: ts,
+                  updated_at: ts,
+                  deleted_at: null,
+                  deleted_by: null,
+                };
+                db.apartment_stacks.push(stack);
+              }
+              towerStacks.push(stack);
+            }
+            for (const fl of towerFloors) {
+              for (const st of towerStacks) {
+                const sNo = Number(st.stack_number);
+                if (!db.apartments.some((a) => a.workspace_id === wsId && a.tower_id === row.id && a.floor_id === fl.id && Number(a.apartment_number) === sNo && a.deleted_at == null)) {
+                  db.apartments.push({
+                    id: crypto.randomUUID(),
+                    workspace_id: wsId,
+                    tower_id: row.id,
+                    floor_id: fl.id,
+                    stack_id: st.id,
+                    apartment_number: sNo,
+                    apartment_code: formatApartmentCode(Number(fl.floor_number), sNo, String(row.code)),
+                    status: "not_handed_over",
+                    apartment_type_override: null,
+                    bathroom_count_override: null,
+                    area_sqm_override: null,
+                    contact_name: null,
+                    contact_phone: null,
+                    contact_email: null,
+                    contact_notes: null,
+                    tenant_name: null,
+                    tenant_phone: null,
+                    tenant_email: null,
+                    handover_date: null,
+                    notes: null,
+                    created_by: actorId,
+                    updated_by: actorId,
+                    created_at: ts,
+                    updated_at: ts,
+                    deleted_at: null,
+                    deleted_by: null,
+                  });
+                }
+              }
             }
           }
         }
@@ -1485,10 +1983,16 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           if (!actorId) return jsonRes({ message: "Unauthorized" }, 401);
           if (table === "workspace_members") {
             if (!isAdmin(wsId, actorId)) return jsonRes({ message: "Forbidden" }, 403);
-            if (row.role === "owner") return jsonRes({ message: "Owner protected" }, 403);
+            if (row.role === "owner" && (patch.role !== undefined || patch.status !== undefined)) {
+              return jsonRes({ message: "Owner protected" }, 403);
+            }
             const actorMember = isWorkspaceMember(wsId, actorId);
             if ((row.role === "admin" || patch.role === "admin") && actorMember?.role !== "owner") {
               return jsonRes({ message: "Only owner changes admin" }, 403);
+            }
+            if ((patch.board_position !== undefined || patch.is_system_admin !== undefined) &&
+                actorMember?.role !== "owner" && !actorMember?.is_system_admin) {
+              return jsonRes({ message: "Only system admin updates BQT role" }, 403);
             }
           } else if (table === "invitations") {
             if (!isAdmin(wsId, actorId)) return jsonRes({ message: "Forbidden" }, 403);
@@ -1500,6 +2004,12 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
               return jsonRes({ message: "Forbidden" }, 403);
             }
           } else {
+            if (table === "building_profile") {
+              const actorMember = isWorkspaceMember(wsId, actorId);
+              if (!actorMember?.is_system_admin && actorMember?.role !== "owner") {
+                return jsonRes({ message: "Admin required for building profile" }, 403);
+              }
+            }
             const mod = domainTableModules[table];
             const needAction = patch.deleted_at ? "delete" : "update";
             if (!mod || !hasPermission(wsId, actorId, mod, needAction)) return jsonRes({ message: "Forbidden" }, 403);
@@ -1522,6 +2032,9 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
         const oldStatus = row.status;
         const oldTowerCode = row.code;
+        const oldServiceFloors = row.service_floors;
+        const oldAptFloors = row.apartment_floors;
+        const oldPerFloor = row.apartments_per_floor;
         Object.assign(row, patch);
         const ts = nowIso(1);
         row.updated_at = ts;
@@ -1532,12 +2045,125 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           if (row.status === "completed" && !row.completed_at) row.completed_at = ts;
           else if (row.status !== "completed" && oldStatus === "completed" && patch.completed_at === undefined) row.completed_at = null;
         }
-        if (table === "towers" && patch.code && patch.code !== oldTowerCode) {
+        if (table === "towers" && patch.deleted_at) {
+          for (const fl of db.floors) {
+            if (fl.workspace_id === wsId && fl.tower_id === row.id && fl.deleted_at == null) {
+              fl.deleted_at = ts; fl.deleted_by = actorId;
+            }
+          }
+          for (const st of db.apartment_stacks) {
+            if (st.workspace_id === wsId && st.tower_id === row.id && st.deleted_at == null) {
+              st.deleted_at = ts; st.deleted_by = actorId;
+            }
+          }
           for (const apt of db.apartments) {
             if (apt.workspace_id === wsId && apt.tower_id === row.id && apt.deleted_at == null) {
-              const fl = db.floors.find((f) => f.id === apt.floor_id);
+              apt.deleted_at = ts; apt.deleted_by = actorId;
+            }
+          }
+        } else if (table === "towers" && (
+          (patch.code !== undefined && patch.code !== oldTowerCode) ||
+          (patch.service_floors !== undefined && patch.service_floors !== oldServiceFloors) ||
+          (patch.apartment_floors !== undefined && patch.apartment_floors !== oldAptFloors) ||
+          (patch.apartments_per_floor !== undefined && patch.apartments_per_floor !== oldPerFloor)
+        )) {
+          const targetPerFloor = row.apartments_per_floor !== undefined && row.apartments_per_floor !== null
+            ? Math.max(0, Number(row.apartments_per_floor))
+            : db.apartment_stacks.filter((s) => s.workspace_id === wsId && s.tower_id === row.id && s.deleted_at == null).length;
+          const targetAptFloors = Math.max(
+            0,
+            Number(row.apartment_floors ?? db.floors.filter((f) => f.workspace_id === wsId && f.tower_id === row.id && f.deleted_at == null).length),
+          );
+
+          // Sync stacks
+          for (const st of db.apartment_stacks) {
+            if (st.workspace_id === wsId && st.tower_id === row.id && st.deleted_at == null && Number(st.stack_number) > targetPerFloor) {
+              st.deleted_at = ts; st.deleted_by = actorId;
+            }
+          }
+          for (const apt of db.apartments) {
+            if (apt.workspace_id === wsId && apt.tower_id === row.id && apt.deleted_at == null && Number(apt.apartment_number) > targetPerFloor) {
+              apt.deleted_at = ts; apt.deleted_by = actorId;
+            }
+          }
+          for (let sNo = 1; sNo <= targetPerFloor; sNo += 1) {
+            const existingStack = db.apartment_stacks.find(
+              (s) => s.workspace_id === wsId && s.tower_id === row.id && Number(s.stack_number) === sNo,
+            );
+            if (!existingStack) {
+              const spec = DEFAULT_STACK_SPECS[(sNo - 1) % DEFAULT_STACK_SPECS.length];
+              db.apartment_stacks.push({
+                id: crypto.randomUUID(), workspace_id: wsId, tower_id: row.id, stack_number: sNo,
+                apartment_type: spec[0], bathroom_count: spec[1], area_sqm: spec[2], layout_object_key: null,
+                notes: spec[3], created_by: actorId, updated_by: actorId, created_at: ts, updated_at: ts, deleted_at: null, deleted_by: null,
+              });
+            } else if (existingStack.deleted_at != null) {
+              existingStack.deleted_at = null; existingStack.deleted_by = null; existingStack.updated_at = ts;
+            }
+          }
+
+          // Sync floors
+          const activeFloors = db.floors
+            .filter((f) => f.workspace_id === wsId && f.tower_id === row.id && f.deleted_at == null)
+            .sort((a, b) => Number(a.floor_number) - Number(b.floor_number));
+          while (activeFloors.length > targetAptFloors) {
+            const removed = activeFloors.pop()!;
+            removed.deleted_at = ts; removed.deleted_by = actorId;
+            for (const apt of db.apartments) {
+              if (apt.workspace_id === wsId && apt.floor_id === removed.id && apt.deleted_at == null) {
+                apt.deleted_at = ts; apt.deleted_by = actorId;
+              }
+            }
+          }
+          const baseStart = row.service_floors !== undefined && row.service_floors !== null
+            ? Math.max(1, Number(row.service_floors) + 1)
+            : (activeFloors.length > 0 ? Number(activeFloors[0].floor_number) : 1);
+          activeFloors.forEach((fl, idx) => {
+            const expectedNo = baseStart + idx;
+            if (Number(fl.floor_number) !== expectedNo) {
+              fl.floor_number = expectedNo;
+              fl.floor_label = `Tầng ${expectedNo}`;
+              fl.updated_at = ts;
+            }
+          });
+          while (activeFloors.length < targetAptFloors) {
+            const nextNo = baseStart + activeFloors.length;
+            const fl: Record<string, unknown> = {
+              id: crypto.randomUUID(), workspace_id: wsId, tower_id: row.id, floor_number: nextNo,
+              floor_label: `Tầng ${nextNo}`, notes: null, created_by: actorId, updated_by: actorId,
+              created_at: ts, updated_at: ts, deleted_at: null, deleted_by: null,
+            };
+            db.floors.push(fl);
+            activeFloors.push(fl);
+          }
+
+          // Refresh codes & fill missing (floor, stack) apartments
+          const floorMap = new Map(activeFloors.map((f) => [f.id, f]));
+          for (const apt of db.apartments) {
+            if (apt.workspace_id === wsId && apt.tower_id === row.id && apt.deleted_at == null) {
+              const fl = floorMap.get(apt.floor_id);
               if (fl) {
-                apt.apartment_code = `${String(fl.floor_number).padStart(2, "0")}${String(apt.apartment_number).padStart(2, "0")}-${String(row.code).toUpperCase()}`;
+                apt.apartment_code = formatApartmentCode(Number(fl.floor_number), Number(apt.apartment_number), String(row.code));
+              }
+            }
+          }
+          if (targetPerFloor > 0 && (patch.apartment_floors !== undefined || patch.apartments_per_floor !== undefined)) {
+            const activeStacks = db.apartment_stacks
+              .filter((s) => s.workspace_id === wsId && s.tower_id === row.id && s.deleted_at == null && Number(s.stack_number) <= targetPerFloor)
+              .sort((a, b) => Number(a.stack_number) - Number(b.stack_number));
+            for (const fl of activeFloors) {
+              for (const st of activeStacks) {
+                const sNo = Number(st.stack_number);
+                if (!db.apartments.some((a) => a.workspace_id === wsId && a.tower_id === row.id && a.floor_id === fl.id && Number(a.apartment_number) === sNo && a.deleted_at == null)) {
+                  db.apartments.push({
+                    id: crypto.randomUUID(), workspace_id: wsId, tower_id: row.id, floor_id: fl.id, stack_id: st.id,
+                    apartment_number: sNo, apartment_code: formatApartmentCode(Number(fl.floor_number), sNo, String(row.code)),
+                    status: "not_handed_over", apartment_type_override: null, bathroom_count_override: null, area_sqm_override: null,
+                    contact_name: null, contact_phone: null, contact_email: null, contact_notes: null,
+                    tenant_name: null, tenant_phone: null, tenant_email: null, handover_date: null, notes: null,
+                    created_by: actorId, updated_by: actorId, created_at: ts, updated_at: ts, deleted_at: null, deleted_by: null,
+                  });
+                }
               }
             }
           }
@@ -1546,7 +2172,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           const tw = db.towers.find((t) => t.id === row.tower_id);
           const fl = db.floors.find((f) => f.id === row.floor_id);
           if (tw && fl) {
-            row.apartment_code = `${String(fl.floor_number).padStart(2, "0")}${String(row.apartment_number).padStart(2, "0")}-${String(tw.code).toUpperCase()}`;
+            row.apartment_code = formatApartmentCode(Number(fl.floor_number), Number(row.apartment_number), String(tw.code));
           }
         }
         if (table === "apartments" && (row.status === "owner_occupied" || row.status === "rented")) {

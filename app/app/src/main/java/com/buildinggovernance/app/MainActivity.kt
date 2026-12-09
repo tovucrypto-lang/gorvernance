@@ -8,13 +8,17 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buildinggovernance.app.ui.*
 import com.buildinggovernance.app.ui.components.AppIcons
+import com.buildinggovernance.app.ui.components.AppToastOverlay
 import com.buildinggovernance.app.ui.components.ErrorBanner
 import com.buildinggovernance.app.ui.components.LocalTestModeBanner
 import com.buildinggovernance.app.ui.screens.*
@@ -65,6 +69,13 @@ private fun BuildingGovernanceRoot(uiState: AppUiState, viewModel: AppViewModel)
                     uiState.activeWorkspace == null -> JoinWorkspaceScreen(uiState, viewModel)
                     else -> WorkspaceMainShell(uiState, viewModel)
                 }
+                AppToastOverlay(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 20.dp, vertical = 104.dp),
+                )
             }
         }
     }
@@ -73,6 +84,13 @@ private fun BuildingGovernanceRoot(uiState: AppUiState, viewModel: AppViewModel)
 @Composable
 private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
     val overlay = uiState.overlay
+    val showAdminTab = uiState.activeWorkspace?.isAdmin == true
+
+    LaunchedEffect(showAdminTab, uiState.currentTab) {
+        if (!showAdminTab && uiState.currentTab == MainTab.Admin) {
+            viewModel.selectTab(MainTab.Home)
+        }
+    }
 
     BackHandler(enabled = overlay != OverlayDestination.None || uiState.currentTab != MainTab.Home) {
         if (overlay != OverlayDestination.None) {
@@ -83,8 +101,133 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
     }
 
     when (overlay) {
-        OverlayDestination.Tasks -> {
-            TasksScreen(uiState, viewModel) { viewModel.closeOverlay() }
+        is OverlayDestination.FloorApartments -> {
+            FloorApartmentsScreen(
+                uiState = uiState,
+                viewModel = viewModel,
+                towerId = overlay.towerId,
+                towerCode = overlay.towerCode,
+                floorId = overlay.floorId,
+                floorNumber = overlay.floorNumber,
+            ) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.TowerDetail -> {
+            TowerDetailScreen(
+                uiState = uiState,
+                viewModel = viewModel,
+                towerId = overlay.towerId,
+            ) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.ApartmentForm -> {
+            ApartmentFormScreen(
+                uiState = uiState,
+                viewModel = viewModel,
+                apartmentId = overlay.apartmentId,
+                defaultTowerId = overlay.towerId,
+                defaultFloorId = overlay.floorId,
+            ) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.Tasks -> {
+            TasksScreen(uiState, viewModel, includeMaintenance = overlay.includeMaintenance) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.TaskCreate -> {
+            TaskFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.TaskEdit -> {
+            TaskFormScreen(uiState, viewModel, existing = overlay.task) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.AccountSettings -> {
+            AccountSettingsScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.HomeWallpaperSettings -> {
+            HomeWallpaperSettingsScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.ChangePassword -> {
+            ChangePasswordScreen(viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.AdminBuildingInfo -> {
+            AdminBuildingInfoScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.AdminSystemFormat -> {
+            AdminSystemFormatScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.FinanceFundDetail -> {
+            FinanceFundDetailScreen(uiState, viewModel, overlay.fundKind) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.FundTransactionCreate -> {
+            FundTransactionFormScreen(uiState, viewModel, fixedFund = overlay.fund) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.FundTransactionEdit -> {
+            FundTransactionFormScreen(uiState, viewModel, fixedFund = overlay.fund, existing = overlay.transaction) {
+                viewModel.closeOverlay()
+            }
+            return
+        }
+        OverlayDestination.FinanceMaintenanceDetail -> {
+            FinanceMaintenanceDetailScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.MaintenanceSpendingList -> {
+            MaintenanceSpendingListScreen(uiState, viewModel, year = overlay.year) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.MaintenanceSpendingCreate -> {
+            MaintenanceSpendingFormScreen(uiState, viewModel, year = overlay.year) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.MaintenanceSpendingEdit -> {
+            MaintenanceSpendingFormScreen(uiState, viewModel, year = overlay.year, existing = overlay.spending) {
+                viewModel.closeOverlay()
+            }
+            return
+        }
+        OverlayDestination.OperationsSystems -> {
+            OperationsSystemsScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.SystemCreate -> {
+            SystemFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.SystemEdit -> {
+            SystemFormScreen(uiState, viewModel, existing = overlay.system) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.OperationsMaintenance -> {
+            OperationsMaintenanceScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.MaintenanceCreate -> {
+            MaintenanceFormScreen(uiState, viewModel, defaultSystemId = overlay.defaultSystemId) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.MaintenanceEdit -> {
+            MaintenanceFormScreen(uiState, viewModel, existing = overlay.record) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.OperationsIssues -> {
+            OperationsIssuesScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.IssueCreate -> {
+            IssueFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        is OverlayDestination.IssueEdit -> {
+            IssueFormScreen(uiState, viewModel, existing = overlay.issue) { viewModel.closeOverlay() }
             return
         }
         is OverlayDestination.QuickCapture -> {
@@ -105,6 +248,14 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
             AdminMembersScreen(uiState, viewModel) { viewModel.closeOverlay() }
             return
         }
+        OverlayDestination.AdminMemberAdd -> {
+            AdminMemberAddScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.AdminPermissionsMatrix -> {
+            AdminPermissionsMatrixScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
         OverlayDestination.AdminCatalogs -> {
             AdminCatalogsScreen(uiState, viewModel) { viewModel.closeOverlay() }
             return
@@ -122,47 +273,41 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { viewModel.openOverlay(OverlayDestination.QuickCapture("task")) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(AppIcons.Add, contentDescription = "Ghi nhanh")
-            }
-        },
+        // Tạm thời ẩn FAB button theo bố cục Trang chính mới
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
                     selected = uiState.currentTab == MainTab.Home,
                     onClick = { viewModel.selectTab(MainTab.Home) },
-                    icon = { Icon(AppIcons.Home, contentDescription = "Home") },
-                    label = { Text("Home") },
+                    icon = { Icon(AppIcons.Home, contentDescription = "Trang chính") },
+                    label = { Text("Trang chính", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 )
                 NavigationBarItem(
                     selected = uiState.currentTab == MainTab.Building,
                     onClick = { viewModel.selectTab(MainTab.Building) },
                     icon = { Icon(AppIcons.Building, contentDescription = "Tòa nhà") },
-                    label = { Text("Tòa nhà") },
+                    label = { Text("Tòa nhà", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                )
+                NavigationBarItem(
+                    selected = uiState.currentTab == MainTab.Operations,
+                    onClick = { viewModel.selectTab(MainTab.Operations) },
+                    icon = { Icon(AppIcons.Operations, contentDescription = "Quản trị") },
+                    label = { Text("Quản trị", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 )
                 NavigationBarItem(
                     selected = uiState.currentTab == MainTab.Finance,
                     onClick = { viewModel.selectTab(MainTab.Finance) },
                     icon = { Icon(AppIcons.Finance, contentDescription = "Tài chính") },
-                    label = { Text("Tài chính") },
+                    label = { Text("Tài chính", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 )
-                NavigationBarItem(
-                    selected = uiState.currentTab == MainTab.Operations,
-                    onClick = { viewModel.selectTab(MainTab.Operations) },
-                    icon = { Icon(AppIcons.Operations, contentDescription = "Vận hành") },
-                    label = { Text("Vận hành") },
-                )
-                NavigationBarItem(
-                    selected = uiState.currentTab == MainTab.More,
-                    onClick = { viewModel.selectTab(MainTab.More) },
-                    icon = { Icon(AppIcons.More, contentDescription = "Khác") },
-                    label = { Text("Khác") },
-                )
+                if (showAdminTab) {
+                    NavigationBarItem(
+                        selected = uiState.currentTab == MainTab.Admin,
+                        onClick = { viewModel.selectTab(MainTab.Admin) },
+                        icon = { Icon(AppIcons.Admin, contentDescription = "Admin") },
+                        label = { Text("Admin", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    )
+                }
             }
         },
     ) { innerPadding ->
@@ -172,7 +317,7 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
                 MainTab.Building -> BuildingScreen(uiState, viewModel)
                 MainTab.Finance -> FinanceScreen(uiState, viewModel)
                 MainTab.Operations -> OperationsScreen(uiState, viewModel)
-                MainTab.More -> MoreScreen(uiState, viewModel)
+                MainTab.Admin -> if (showAdminTab) AdminSystemScreen(uiState, viewModel) else HomeScreen(uiState, viewModel)
             }
         }
     }

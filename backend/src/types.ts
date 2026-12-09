@@ -32,6 +32,7 @@ export interface R2BucketLike {
 }
 
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
+export type BoardPosition = "Trưởng ban" | "Phó ban" | "Thành viên";
 export type PermissionAction =
   | "view"
   | "create"
@@ -47,6 +48,9 @@ export type PermissionAction =
 export interface AuthenticatedUser {
   id: string;
   email?: string;
+  displayName?: string;
+  phone?: string;
+  avatarUrl?: string;
 }
 
 export interface WorkspaceMembership {
@@ -54,4 +58,6 @@ export interface WorkspaceMembership {
   user_id: string;
   role: WorkspaceRole;
   status: "active" | "suspended";
+  board_position?: BoardPosition;
+  is_system_admin?: boolean;
 }

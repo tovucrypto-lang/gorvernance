@@ -6,6 +6,22 @@ function doFetch(env: Env, input: string, init?: RequestInit): Promise<Response>
   return fn(input, init);
 }
 
+function parseAuthUserPayload(raw: {
+  id?: string;
+  email?: string;
+  user_metadata?: { full_name?: unknown; phone?: unknown; avatar_url?: unknown };
+}): AuthenticatedUser {
+  if (!raw.id) throw new ApiError(401, "invalid_session", "Phiên đăng nhập không còn hợp lệ.");
+  const meta = raw.user_metadata ?? {};
+  return {
+    id: raw.id,
+    email: raw.email,
+    displayName: typeof meta.full_name === "string" ? meta.full_name : undefined,
+    phone: typeof meta.phone === "string" ? meta.phone : undefined,
+    avatarUrl: typeof meta.avatar_url === "string" ? meta.avatar_url : undefined,
+  };
+}
+
 export async function authenticate(env: Env, accessToken: string): Promise<AuthenticatedUser> {
   if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
     throw new ApiError(503, "backend_not_configured", "Backend chưa được cấu hình Supabase.");
@@ -19,9 +35,67 @@ export async function authenticate(env: Env, accessToken: string): Promise<Authe
   });
   if (!response.ok) throw new ApiError(401, "invalid_session", "Phiên đăng nhập không còn hợp lệ.");
 
-  const user = (await response.json()) as AuthenticatedUser;
-  if (!user.id) throw new ApiError(401, "invalid_session", "Phiên đăng nhập không còn hợp lệ.");
-  return user;
+  const raw = (await response.json()) as {
+    id?: string;
+    email?: string;
+    user_metadata?: { full_name?: unknown; phone?: unknown; avatar_url?: unknown };
+  };
+  return parseAuthUserPayload(raw);
+}
+
+export async function supabaseVerifyPassword(env: Env, email: string, password: string): Promise<void> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    throw new ApiError(503, "backend_not_configured", "Backend chưa được cấu hình Supabase.");
+  }
+  const response = await doFetch(env, `${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: {
+      apikey: env.SUPABASE_ANON_KEY,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!response.ok) {
+    throw new ApiError(400, "invalid_current_password", "Mật khẩu hiện tại không đúng.");
+  }
+}
+
+export async function supabaseUpdateAuthUser(
+  env: Env,
+  accessToken: string,
+  payload: Record<string, unknown>,
+): Promise<AuthenticatedUser> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
+    throw new ApiError(503, "backend_not_configured", "Backend chưa được cấu hình Supabase.");
+  }
+  const response = await doFetch(env, `${env.SUPABASE_URL}/auth/v1/user`, {
+    method: "PUT",
+    headers: {
+      apikey: env.SUPABASE_ANON_KEY,
+      authorization: `Bearer ${accessToken}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    let message = "Không thể cập nhật thông tin tài khoản.";
+    if (errText) {
+      try {
+        const parsed = JSON.parse(errText) as { msg?: string; message?: string; error_description?: string };
+        message = parsed.msg ?? parsed.message ?? parsed.error_description ?? message;
+      } catch {
+        // Ignore parse error and return localized default.
+      }
+    }
+    throw new ApiError(response.status === 401 ? 401 : 422, "auth_update_failed", message);
+  }
+  const raw = (await response.json()) as {
+    id?: string;
+    email?: string;
+    user_metadata?: { full_name?: unknown; phone?: unknown; avatar_url?: unknown };
+  };
+  return parseAuthUserPayload(raw);
 }
 
 export async function supabaseRest<T>(

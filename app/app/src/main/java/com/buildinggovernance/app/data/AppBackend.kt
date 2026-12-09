@@ -13,14 +13,40 @@ interface AppBackend {
     fun refresh(session: AuthSession): AuthSession
     fun acceptInvitation(accessToken: String, invitationToken: String): JSONObject
     fun me(accessToken: String): MeResponse
+    fun updateMyProfile(
+        accessToken: String,
+        displayName: String? = null,
+        phone: String? = null,
+        avatarUrl: String? = null,
+        clearAvatar: Boolean = false,
+    ): UserProfile
+    fun changePassword(accessToken: String, currentPassword: String, newPassword: String)
 
     fun members(accessToken: String, workspaceId: String): List<WorkspaceMember>
     fun assignees(accessToken: String, workspaceId: String): List<WorkspaceMember>
-    fun updateMember(accessToken: String, workspaceId: String, userId: String, role: String? = null, status: String? = null)
+    fun updateMember(
+        accessToken: String,
+        workspaceId: String,
+        userId: String,
+        role: String? = null,
+        status: String? = null,
+        boardPosition: String? = null,
+        isSystemAdmin: Boolean? = null,
+        apartmentCode: String? = null,
+        phone: String? = null,
+    )
     fun permissions(accessToken: String, workspaceId: String): List<PermissionRule>
     fun savePermissions(accessToken: String, workspaceId: String, values: List<PermissionRule>)
     fun invitations(accessToken: String, workspaceId: String): List<WorkspaceInvite>
-    fun createInvitation(accessToken: String, workspaceId: String, role: String, expiresInDays: Int = 7): String
+    fun createInvitation(
+        accessToken: String,
+        workspaceId: String,
+        role: String,
+        expiresInDays: Int = 3,
+        email: String = "",
+        phone: String = "",
+        apartmentCode: String = "",
+    ): String
     fun revokeInvitation(accessToken: String, workspaceId: String, invitationId: String)
     fun audit(accessToken: String, workspaceId: String, targetType: String? = null): List<AuditEvent>
 
@@ -38,6 +64,7 @@ interface AppBackend {
     fun updateTower(accessToken: String, workspaceId: String, id: String, updatedAt: String, payload: JSONObject): Tower
     fun deleteTower(accessToken: String, workspaceId: String, id: String, updatedAt: String)
     fun floors(accessToken: String, workspaceId: String, towerId: String): List<FloorItem>
+    fun createFloor(accessToken: String, workspaceId: String, towerId: String, floorNumber: Int): FloorItem
     fun stacks(accessToken: String, workspaceId: String, towerId: String? = null): List<ApartmentStack>
     fun createStack(accessToken: String, workspaceId: String, payload: JSONObject): ApartmentStack
     fun updateStack(accessToken: String, workspaceId: String, id: String, updatedAt: String, payload: JSONObject): ApartmentStack
@@ -61,7 +88,9 @@ interface AppBackend {
 
     fun financeSummary(accessToken: String, workspaceId: String, year: Int): FinanceSummary
     fun updateFund(accessToken: String, workspaceId: String, fundId: String, updatedAt: String, payload: JSONObject)
+    fun maintenanceBalanceHistory(accessToken: String, workspaceId: String): List<MaintenanceBalanceHistoryEntry>
     fun maintenanceLimits(accessToken: String, workspaceId: String): List<MaintenanceLimit>
+    fun maintenanceLimitHistory(accessToken: String, workspaceId: String, year: Int? = null): List<MaintenanceLimitHistoryEntry>
     fun createMaintenanceLimit(accessToken: String, workspaceId: String, year: Int, annualLimit: Long, sourceNotes: String): MaintenanceLimit
     fun updateMaintenanceLimit(accessToken: String, workspaceId: String, id: String, updatedAt: String, annualLimit: Long, sourceNotes: String): MaintenanceLimit
     fun maintenanceSpending(accessToken: String, workspaceId: String): List<MaintenanceSpending>
@@ -139,6 +168,14 @@ interface AppBackend {
 }
 
 internal object JsonMappers {
+    fun parseUserProfile(u: JSONObject) = UserProfile(
+        id = u.str("id"),
+        email = u.str("email"),
+        displayName = u.str("displayName"),
+        phone = u.str("phone"),
+        avatarUrl = u.str("avatarUrl"),
+    )
+
     fun parseMe(obj: JSONObject): MeResponse {
         val u = obj.optJSONObject("user") ?: JSONObject()
         val workspaces = obj.optJSONArray("workspaces").toObjectList().map { ws ->
@@ -150,16 +187,19 @@ internal object JsonMappers {
                     allowed = p.optBoolean("allowed", false),
                 )
             }
+            val role = ws.str("role")
             WorkspaceInfo(
                 id = ws.str("id"),
                 name = ws.str("name"),
                 timezone = ws.str("timezone", "Asia/Ho_Chi_Minh"),
-                role = ws.str("role"),
+                role = role,
+                boardPosition = ws.str("boardPosition"),
+                isSystemAdmin = ws.optBoolean("isSystemAdmin", role == "owner"),
                 permissions = perms,
             )
         }
         return MeResponse(
-            user = UserProfile(id = u.str("id"), email = u.str("email")),
+            user = parseUserProfile(u),
             workspaces = workspaces,
         )
     }
@@ -171,6 +211,11 @@ internal object JsonMappers {
         role = o.str("role"),
         status = o.str("status"),
         joinedAt = o.str("joined_at"),
+        phone = o.str("phone"),
+        avatarUrl = o.str("avatar_url"),
+        boardPosition = o.str("board_position"),
+        isSystemAdmin = o.optBoolean("is_system_admin", o.str("role") == "owner"),
+        apartmentCode = o.str("apartment_code").ifBlank { o.str("apartmentCode") },
     )
 
     fun parsePermission(o: JSONObject) = PermissionRule(
@@ -185,6 +230,9 @@ internal object JsonMappers {
         role = o.str("role"),
         status = o.str("status"),
         expiresAt = o.str("expires_at"),
+        email = o.str("email"),
+        phone = o.str("phone"),
+        apartmentCode = o.str("apartment_code").ifBlank { o.str("apartmentCode") },
     )
 
     fun parseAudit(o: JSONObject) = AuditEvent(
@@ -235,11 +283,26 @@ internal object JsonMappers {
         id = o.str("id"),
         code = o.str("code"),
         totalFloors = o.optInt("total_floors", 0),
+        serviceFloors = o.optIntOrNull("service_floors"),
         apartmentFloors = o.optIntOrNull("apartment_floors"),
         basementFloors = o.optInt("basement_floors", 0),
+        apartmentsPerFloor = o.optIntOrNull("apartments_per_floor"),
         residentialAreaSqm = o.optDoubleOrNull("residential_area_sqm"),
         serviceAreaSqm = o.optDoubleOrNull("service_area_sqm"),
+        rentedServiceAreaSqm = o.optDoubleOrNull("rented_service_area_sqm"),
         communityAreaSqm = o.optDoubleOrNull("community_area_sqm"),
+        communityRoomStatus = o.str("community_room_status", "free"),
+        communityTenantName = o.str("community_tenant_name"),
+        communityTenantPhone = o.str("community_tenant_phone"),
+        communityRentFromMonth = o.str("community_rent_from_month"),
+        communityRentToMonth = o.str("community_rent_to_month"),
+        communityRentPrice = o.optLongOrNull("community_rent_price"),
+        communityEventName = o.str("community_event_name"),
+        communityBookerApartmentId = o.str("community_booker_apartment_id"),
+        communityBookerName = o.str("community_booker_name"),
+        communityBookerApartmentCode = o.str("community_booker_apartment_code"),
+        communityEventDate = o.str("community_event_date"),
+        communityBookedDate = o.str("community_booked_date"),
         notes = o.str("notes"),
         updatedAt = o.str("updated_at"),
     )
@@ -258,6 +321,7 @@ internal object JsonMappers {
         towerId = o.str("tower_id"),
         stackNumber = o.optInt("stack_number", 0),
         apartmentType = o.str("apartment_type"),
+        bathroomCount = o.optIntOrNull("bathroom_count"),
         areaSqm = o.optDoubleOrNull("area_sqm"),
         notes = o.str("notes"),
         updatedAt = o.str("updated_at"),
@@ -272,13 +336,18 @@ internal object JsonMappers {
         apartmentCode = o.str("apartment_code"),
         status = o.str("status", "unknown"),
         apartmentTypeOverride = o.str("apartment_type_override"),
+        bathroomCountOverride = o.optIntOrNull("bathroom_count_override"),
         areaSqmOverride = o.optDoubleOrNull("area_sqm_override"),
         effectiveApartmentType = o.str("effective_apartment_type"),
+        effectiveBathroomCount = o.optIntOrNull("effective_bathroom_count"),
         effectiveAreaSqm = o.optDoubleOrNull("effective_area_sqm"),
         contactName = o.str("contact_name"),
         contactPhone = o.str("contact_phone"),
         contactEmail = o.str("contact_email"),
         contactNotes = o.str("contact_notes"),
+        tenantName = o.str("tenant_name"),
+        tenantPhone = o.str("tenant_phone"),
+        tenantEmail = o.str("tenant_email"),
         handoverDate = o.str("handover_date"),
         notes = o.str("notes"),
         updatedAt = o.str("updated_at"),
@@ -307,6 +376,8 @@ internal object JsonMappers {
                     amount = it.optLong("amount", 0),
                     transactionDate = it.str("transactionDate"),
                     sourceOrPurpose = it.str("sourceOrPurpose"),
+                    counterparty = it.str("counterparty"),
+                    status = it.str("status", "completed"),
                 )
             }
             FundItem(
@@ -317,6 +388,8 @@ internal object JsonMappers {
                 notes = f.str("notes"),
                 totalIncome = f.optLong("totalIncome", 0),
                 totalExpense = f.optLong("totalExpense", 0),
+                pendingIncome = f.optLong("pendingIncome", 0),
+                pendingExpense = f.optLong("pendingExpense", 0),
                 currentBalance = f.optLong("currentBalance", 0),
                 updatedAt = f.str("updatedAt"),
                 latestTransaction = lt,
@@ -325,6 +398,16 @@ internal object JsonMappers {
         val m = o.optJSONObject("maintenance") ?: JSONObject()
         val limit = m.optLong("annualLimit", 0)
         val spent = m.optLong("actualSpent", 0)
+        val ls = m.optJSONObject("latestSpending")?.let {
+            LatestMaintenanceSpendingSummary(
+                id = it.str("id"),
+                title = it.str("title"),
+                amount = it.optLong("amount", 0),
+                spendingDate = it.str("spendingDate"),
+                status = it.str("status", "planned"),
+                vendor = it.str("vendor"),
+            )
+        }
         return FinanceSummary(
             year = m.optInt("year", o.optInt("year", 2026)),
             funds = funds,
@@ -335,6 +418,12 @@ internal object JsonMappers {
                 planned = m.optLong("planned", 0),
                 remainingLimit = m.optLong("remainingLimit", limit - spent),
                 usagePercent = m.optDouble("usagePercent", if (limit > 0) spent * 100.0 / limit else 0.0),
+                fundId = m.str("fundId"),
+                openingBalance = m.optLong("openingBalance", 0),
+                openingBalanceDate = m.str("openingBalanceDate"),
+                fundUpdatedAt = m.str("fundUpdatedAt"),
+                currentBalance = m.optLong("currentBalance", 0),
+                latestSpending = ls,
             ),
         )
     }
@@ -370,6 +459,8 @@ internal object JsonMappers {
         amount = o.optLong("amount", 0),
         transactionDate = o.str("transaction_date"),
         sourceOrPurpose = o.str("source_or_purpose"),
+        counterparty = o.str("counterparty"),
+        status = o.str("status", "completed"),
         category = o.str("category"),
         description = o.str("description"),
         notes = o.str("notes"),

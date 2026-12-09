@@ -63,6 +63,42 @@ class HttpAppBackend : AppBackend {
         return JsonMappers.parseMe(res)
     }
 
+    override fun updateMyProfile(
+        accessToken: String,
+        displayName: String?,
+        phone: String?,
+        avatarUrl: String?,
+        clearAvatar: Boolean,
+    ): UserProfile {
+        val payload = JSONObject()
+        displayName?.let { payload.put("displayName", it) }
+        phone?.let { payload.put("phone", it) }
+        if (clearAvatar) {
+            payload.put("avatarUrl", JSONObject.NULL)
+        } else {
+            avatarUrl?.let { payload.put("avatarUrl", it) }
+        }
+        val res = requestJson(
+            url = apiUrl("/v1/me/profile"),
+            method = "PATCH",
+            body = payload.toString(),
+            headers = authHeader(accessToken),
+        )
+        return JsonMappers.parseUserProfile(res.optJSONObject("user") ?: JSONObject())
+    }
+
+    override fun changePassword(accessToken: String, currentPassword: String, newPassword: String) {
+        requestJson(
+            url = apiUrl("/v1/me/password"),
+            method = "POST",
+            body = JSONObject()
+                .put("currentPassword", currentPassword)
+                .put("newPassword", newPassword)
+                .toString(),
+            headers = authHeader(accessToken),
+        )
+    }
+
     override fun members(accessToken: String, workspaceId: String): List<WorkspaceMember> =
         requestJson(workspaceUrl(workspaceId, "members"), "GET", headers = authHeader(accessToken))
             .optJSONArray("members").toObjectList().map(JsonMappers::parseMember)
@@ -71,10 +107,24 @@ class HttpAppBackend : AppBackend {
         requestJson(workspaceUrl(workspaceId, "assignees"), "GET", headers = authHeader(accessToken))
             .optJSONArray("members").toObjectList().map(JsonMappers::parseMember)
 
-    override fun updateMember(accessToken: String, workspaceId: String, userId: String, role: String?, status: String?) {
+    override fun updateMember(
+        accessToken: String,
+        workspaceId: String,
+        userId: String,
+        role: String?,
+        status: String?,
+        boardPosition: String?,
+        isSystemAdmin: Boolean?,
+        apartmentCode: String?,
+        phone: String?,
+    ) {
         val body = JSONObject()
         role?.let { body.put("role", it) }
         status?.let { body.put("status", it) }
+        boardPosition?.let { body.put("boardPosition", it) }
+        isSystemAdmin?.let { body.put("isSystemAdmin", it) }
+        apartmentCode?.let { body.put("apartmentCode", it) }
+        phone?.let { body.put("phone", it) }
         requestJson(
             url = workspaceUrl(workspaceId, "members/${Uri.encode(userId)}"),
             method = "PATCH",
@@ -100,13 +150,26 @@ class HttpAppBackend : AppBackend {
         requestJson(workspaceUrl(workspaceId, "invitations"), "GET", headers = authHeader(accessToken))
             .optJSONArray("invitations").toObjectList().map(JsonMappers::parseInvite)
 
-    override fun createInvitation(accessToken: String, workspaceId: String, role: String, expiresInDays: Int): String =
-        requestJson(
+    override fun createInvitation(
+        accessToken: String,
+        workspaceId: String,
+        role: String,
+        expiresInDays: Int,
+        email: String,
+        phone: String,
+        apartmentCode: String,
+    ): String {
+        val body = JSONObject().put("role", role).put("expiresInDays", expiresInDays)
+        if (email.isNotBlank()) body.put("email", email.trim().lowercase())
+        if (phone.isNotBlank()) body.put("phone", phone.trim())
+        if (apartmentCode.isNotBlank()) body.put("apartmentCode", apartmentCode.trim())
+        return requestJson(
             url = workspaceUrl(workspaceId, "invitations"),
             method = "POST",
-            body = JSONObject().put("role", role).put("expiresInDays", expiresInDays).toString(),
+            body = body.toString(),
             headers = authHeader(accessToken),
         ).optString("token")
+    }
 
     override fun revokeInvitation(accessToken: String, workspaceId: String, invitationId: String) {
         requestJson(
@@ -180,6 +243,19 @@ class HttpAppBackend : AppBackend {
     override fun floors(accessToken: String, workspaceId: String, towerId: String): List<FloorItem> =
         records(accessToken, workspaceId, "floors?tower_id=${Uri.encode(towerId)}&limit=200").map(JsonMappers::parseFloor)
 
+    override fun createFloor(accessToken: String, workspaceId: String, towerId: String, floorNumber: Int): FloorItem =
+        JsonMappers.parseFloor(
+            createRecord(
+                accessToken,
+                workspaceId,
+                "floors",
+                JSONObject()
+                    .put("tower_id", towerId)
+                    .put("floor_number", floorNumber)
+                    .put("floor_label", "Tầng $floorNumber"),
+            ),
+        )
+
     override fun stacks(accessToken: String, workspaceId: String, towerId: String?): List<ApartmentStack> {
         val q = if (!towerId.isNullOrBlank()) "?tower_id=${Uri.encode(towerId)}&limit=200" else "?limit=200"
         return records(accessToken, workspaceId, "stacks$q").map(JsonMappers::parseStack)
@@ -202,7 +278,7 @@ class HttpAppBackend : AppBackend {
         hasContact: Boolean?,
     ): List<Apartment> {
         val params = buildList {
-            add("limit=200")
+            add("limit=1000")
             if (!q.isNullOrBlank()) add("q=${Uri.encode(q)}")
             if (!towerId.isNullOrBlank()) add("tower_id=${Uri.encode(towerId)}")
             if (!floorId.isNullOrBlank()) add("floor_id=${Uri.encode(floorId)}")
@@ -243,8 +319,38 @@ class HttpAppBackend : AppBackend {
         patchRecord(accessToken, workspaceId, "funds", fundId, updatedAt, payload)
     }
 
+    override fun maintenanceBalanceHistory(accessToken: String, workspaceId: String): List<MaintenanceBalanceHistoryEntry> =
+        runCatching { audit(accessToken, workspaceId, "funds") }
+            .getOrDefault(emptyList())
+            .map { ev ->
+                MaintenanceBalanceHistoryEntry(
+                    id = ev.id,
+                    previousBalance = null,
+                    newBalance = 0L,
+                    recordedDate = ev.createdAt.take(10),
+                    notes = "Cập nhật số dư Quỹ bảo trì",
+                    actorName = ev.actorEmail.ifBlank { ev.actorId },
+                    updatedAt = ev.createdAt,
+                )
+            }
+
     override fun maintenanceLimits(accessToken: String, workspaceId: String): List<MaintenanceLimit> =
         records(accessToken, workspaceId, "maintenance-limits?limit=50").map(JsonMappers::parseMaintenanceLimit)
+
+    override fun maintenanceLimitHistory(accessToken: String, workspaceId: String, year: Int?): List<MaintenanceLimitHistoryEntry> =
+        runCatching { audit(accessToken, workspaceId, "maintenance_limits") }
+            .getOrDefault(emptyList())
+            .map { ev ->
+                MaintenanceLimitHistoryEntry(
+                    id = ev.id,
+                    year = year ?: java.time.LocalDate.now().year,
+                    previousLimit = null,
+                    newLimit = 0L,
+                    sourceNotes = if (ev.eventType.endsWith(".insert")) "Thiết lập hạn mức" else "Cập nhật hạn mức",
+                    actorName = ev.actorEmail.ifBlank { ev.actorId },
+                    updatedAt = ev.createdAt,
+                )
+            }
 
     override fun createMaintenanceLimit(accessToken: String, workspaceId: String, year: Int, annualLimit: Long, sourceNotes: String): MaintenanceLimit {
         val payload = JSONObject().put("year", year).put("annual_limit", annualLimit)

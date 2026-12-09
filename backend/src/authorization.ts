@@ -16,7 +16,7 @@ export async function requireMembership(
       user_id: `eq.${user.id}`,
       status: "eq.active",
       limit: "1",
-    }, "workspace_id,user_id,role,status"),
+    }, "workspace_id,user_id,role,status,board_position,is_system_admin"),
   );
   const membership = rows[0];
   if (!membership) throw new ApiError(403, "workspace_access_denied", "Bạn không còn là thành viên workspace này.");
@@ -32,7 +32,7 @@ export async function requirePermission(
   action: PermissionAction,
 ): Promise<WorkspaceMembership> {
   const membership = await requireMembership(env, accessToken, user, workspaceId);
-  if (membership.role === "owner" || membership.role === "admin") return membership;
+  if (membership.role === "owner" || membership.role === "admin" || membership.is_system_admin) return membership;
 
   const permissions = await supabaseRest<Array<{ allowed: boolean }>>(
     env,
@@ -58,7 +58,7 @@ export async function requireAdmin(
   workspaceId: string,
 ): Promise<WorkspaceMembership> {
   const membership = await requireMembership(env, accessToken, user, workspaceId);
-  if (membership.role !== "owner" && membership.role !== "admin") {
+  if (membership.role !== "owner" && membership.role !== "admin" && !membership.is_system_admin) {
     throw new ApiError(403, "admin_required", "Thao tác này chỉ dành cho Owner hoặc Admin.");
   }
   return membership;

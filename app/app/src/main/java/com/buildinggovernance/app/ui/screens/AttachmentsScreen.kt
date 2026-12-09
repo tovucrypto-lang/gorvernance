@@ -146,7 +146,7 @@ fun AttachmentsScreen(
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(item.fileName, style = MaterialTheme.typography.titleMedium)
-                            Text("${item.contentType} · ${formatBytes(item.sizeBytes)} · ${item.createdAt.replace('T', ' ').take(16)}", style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
+                            Text("${item.contentType} · ${formatBytes(item.sizeBytes)} · ${formatDateTime(item.createdAt)}", style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(
                                     enabled = downloadId == null && !uploading,
