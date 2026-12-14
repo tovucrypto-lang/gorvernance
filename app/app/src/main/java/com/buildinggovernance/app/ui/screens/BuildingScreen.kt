@@ -39,6 +39,21 @@ import com.buildinggovernance.app.ui.AppUiState
 import com.buildinggovernance.app.ui.AppViewModel
 import com.buildinggovernance.app.ui.OverlayDestination
 import com.buildinggovernance.app.ui.components.*
+import com.buildinggovernance.app.ui.designsystem.components.BqtCard
+import com.buildinggovernance.app.ui.designsystem.components.BqtDivider
+import com.buildinggovernance.app.ui.designsystem.components.BqtFilterChip
+import com.buildinggovernance.app.ui.designsystem.components.BqtKeyValueRow
+import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtSegmentedControl
+import com.buildinggovernance.app.ui.designsystem.components.BqtStatusPill
+import com.buildinggovernance.app.ui.designsystem.components.BqtSubtleBox
+import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
+import com.buildinggovernance.app.ui.designsystem.components.BqtTone
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
+import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
+import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
+import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import com.buildinggovernance.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -245,21 +260,22 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
 
     val towerHandedOver = remember(towerApts) { towerApts.count(::isApartmentHandedOver) }
 
+    val colors = BqtTheme.colors
     Column(Modifier.fillMaxSize()) {
         // AppBar trên cùng gồm Title + Export CSV + Thêm căn hộ
-        Surface(color = MaterialTheme.colorScheme.surface) {
+        Surface(color = colors.surface.surface, shadowElevation = BqtTheme.elevation.card) {
             Column {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .padding(start = 16.dp, end = 6.dp),
+                        .height(56.dp)
+                        .padding(start = 16.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         text = "Quản lý thông tin tòa nhà",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = BqtTheme.typography.headingSection,
+                        color = colors.text.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -270,9 +286,9 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                                 val suffix = activeTower?.code ?: "toa-nha"
                                 exportPicker.launch("can-ho-$suffix.csv")
                             },
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.bqtMinTouchTarget(),
                         ) {
-                            Icon(AppIcons.Export, contentDescription = "Xuất CSV", tint = BrandPrimary)
+                            Icon(AppIcons.Export, contentDescription = "Xuất CSV", tint = colors.brand.primary)
                         }
                     }
                     if (canCreate && towers.isNotEmpty()) {
@@ -285,40 +301,28 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                                     ),
                                 )
                             },
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.bqtMinTouchTarget(),
                         ) {
-                            Icon(AppIcons.Add, contentDescription = "Thêm căn hộ", tint = BrandPrimary)
+                            Icon(BqtIcons.PlusCircle.line, contentDescription = "Thêm căn hộ", tint = colors.brand.primary)
                         }
                     }
                 }
 
-                // Ô tìm kiếm & nút lọc đặt phía trên tab menu (Tòa B1 / Tòa B2)
+                // Ô tìm kiếm & nút lọc đặt phía trên segmented tab (Tòa B1 / Tòa B2)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    OutlinedTextField(
+                    BqtTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
+                        label = "",
+                        placeholder = "Tìm mã căn hộ, tên liên hệ...",
                         leadingIcon = {
-                            Icon(AppIcons.Search, contentDescription = null, tint = BrandMutedText)
-                        },
-                        placeholder = {
-                            Text(
-                                "Tìm mã căn hộ, tên liên hệ...",
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        trailingIcon = {
-                            if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(AppIcons.Close, contentDescription = "Xóa từ khóa")
-                                }
-                            }
+                            Icon(BqtIcons.Search.line, contentDescription = null, tint = colors.text.tertiary)
                         },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
@@ -330,8 +334,6 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                                 keyboardController?.hide()
                             },
                         ),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .onFocusChanged { focusState ->
@@ -341,17 +343,17 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                             },
                     )
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (filterCriteria.activeCount > 0) BrandPrimaryContainer else BrandBackground,
+                        shape = BqtTheme.radius.mdShape,
+                        color = if (filterCriteria.activeCount > 0) colors.brand.primarySubtle else colors.surface.surfaceSubtle,
                         border = BorderStroke(
-                            1.dp,
-                            if (filterCriteria.activeCount > 0) BrandPrimary else BrandSurfaceVariant,
+                            BqtTheme.strokes.card,
+                            if (filterCriteria.activeCount > 0) colors.brand.primary else colors.border.strong,
                         ),
                     ) {
                         FilterIconButtonWithBadge(
                             activeCount = filterCriteria.activeCount,
                             contentDescription = "Lọc căn hộ",
-                            modifier = Modifier.size(52.dp),
+                            modifier = Modifier.size(BqtTheme.sizes.inputHeight),
                             onClick = { showFilterSheet = true },
                         )
                     }
@@ -364,7 +366,7 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp),
                         ) {
-                            Text("Đóng")
+                            Text("Đóng", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
                         }
                     }
                 }
@@ -414,11 +416,12 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                     } else {
                         items(searchHistory, key = { "hist_$it" }) { term ->
                             Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(12.dp),
+                                color = colors.surface.surface,
+                                shape = BqtTheme.radius.mdShape,
+                                border = BorderStroke(BqtTheme.strokes.card, colors.border.default),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(BqtTheme.radius.mdShape)
                                     .clickable {
                                         searchQuery = term
                                         searchHistory = saveSearchHistoryTerm(context, wsId, term)
@@ -433,25 +436,26 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                                     Icon(
                                         AppIcons.History,
                                         contentDescription = null,
-                                        tint = BrandMutedText,
+                                        tint = colors.text.tertiary,
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Text(
                                         term,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = BqtTheme.typography.bodyMd,
+                                        color = colors.text.primary,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     IconButton(
                                         onClick = { searchHistory = removeSearchHistoryTerm(context, wsId, term) },
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(32.dp),
                                     ) {
                                         Icon(
-                                            AppIcons.Close,
+                                            BqtIcons.Close.line,
                                             contentDescription = "Xóa lịch sử $term",
-                                            tint = BrandMutedText,
+                                            tint = colors.text.tertiary,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
@@ -499,37 +503,57 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                 }
             }
         } else {
-            // Tab theo từng tòa (Tòa B1, Tòa B2...)
+            // Segmented control / Tab theo từng tòa (Tòa B1, Tòa B2...)
             if (towers.isNotEmpty()) {
                 val selectedIndex = towers.indexOfFirst { it.id == selectedTowerId }.coerceAtLeast(0)
-                SecondaryTabRow(
-                    selectedTabIndex = selectedIndex,
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ) {
-                    towers.forEachIndexed { idx, tower ->
-                        Tab(
-                            selected = idx == selectedIndex,
-                            onClick = { viewModel.selectBuildingTower(tower.id) },
-                            text = {
-                                Text(
-                                    text = tower.displayTitle,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                        )
+                if (towers.size <= 4) {
+                    Surface(color = colors.surface.surface) {
+                        Column {
+                            BqtSegmentedControl(
+                                options = towers.map { it.displayTitle },
+                                selectedIndex = selectedIndex,
+                                onSelect = { idx -> viewModel.selectBuildingTower(towers[idx].id) },
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                            BqtDivider()
+                        }
+                    }
+                } else {
+                    SecondaryTabRow(
+                        selectedTabIndex = selectedIndex,
+                        containerColor = colors.surface.surface,
+                    ) {
+                        towers.forEachIndexed { idx, tower ->
+                            Tab(
+                                selected = idx == selectedIndex,
+                                onClick = { viewModel.selectBuildingTower(tower.id) },
+                                text = {
+                                    Text(
+                                        text = tower.displayTitle,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
 
-            if (loading || loadingFloors) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (loading || loadingFloors) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = colors.brand.primary,
+                    trackColor = colors.chart.track,
+                )
+            }
             InfoBanner(info) { info = null }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
                     ErrorBanner(error) { error = null }
@@ -538,8 +562,9 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                 if (hasActiveFilter) {
                     item {
                         Surface(
-                            color = BrandPrimaryContainer,
-                            shape = RoundedCornerShape(10.dp),
+                            color = colors.brand.primarySubtle,
+                            shape = BqtTheme.radius.mdShape,
+                            border = BorderStroke(BqtTheme.strokes.card, colors.brand.primary.copy(alpha = 0.2f)),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
@@ -548,15 +573,15 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                             ) {
                                 Text(
                                     "Đang áp dụng ${filterCriteria.activeCount} tiêu chí lọc",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BrandPrimary,
+                                    style = BqtTheme.typography.bodySm,
+                                    color = colors.brand.primary,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 TextButton(
                                     onClick = { filterCriteria = ApartmentFilterCriteria() },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 ) {
-                                    Text("Xóa lọc")
+                                    Text("Xóa lọc", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
                                 }
                             }
                         }
@@ -621,54 +646,49 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                         val handedOverInFloor = floorApts.count(::isApartmentHandedOver)
 
                         val (pillBg, pillFg) = when {
-                            totalInFloor == 0 -> BrandSurfaceVariant to BrandMutedText
-                            handedOverInFloor == totalInFloor -> BrandSuccessContainer to BrandSuccess
-                            handedOverInFloor > 0 -> BrandPrimaryContainer to BrandPrimary
-                            else -> BrandWarningContainer to BrandWarning
+                            totalInFloor == 0 -> colors.surface.segmented to colors.text.secondary
+                            handedOverInFloor == totalInFloor -> colors.status.success.subtle to colors.status.success.onSubtle
+                            handedOverInFloor > 0 -> colors.brand.primarySubtle to colors.brand.primary
+                            else -> colors.status.warning.subtle to colors.status.warning.onSubtle
                         }
 
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable {
-                                    if (activeTower != null) {
-                                        viewModel.openOverlay(
-                                            OverlayDestination.FloorApartments(
-                                                towerId = activeTower.id,
-                                                towerCode = activeTower.code,
-                                                floorId = floor.id,
-                                                floorNumber = floor.floorNumber,
-                                            ),
-                                        )
-                                    }
-                                },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        BqtCard(
+                            onClick = {
+                                if (activeTower != null) {
+                                    viewModel.openOverlay(
+                                        OverlayDestination.FloorApartments(
+                                            towerId = activeTower.id,
+                                            towerCode = activeTower.code,
+                                            floorId = floor.id,
+                                            floorNumber = floor.floorNumber,
+                                        ),
+                                    )
+                                }
+                            },
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(BrandPrimaryContainer),
+                                        .clip(BqtTheme.radius.mdShape)
+                                        .background(colors.brand.primarySubtle),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = "T${floor.floorNumber}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = BrandPrimary,
+                                        style = BqtTheme.typography.titleGroup.tabular(),
+                                        color = colors.brand.primary,
                                     )
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
                                         text = floor.floorLabel.ifBlank { "Tầng ${floor.floorNumber}" },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        style = BqtTheme.typography.titleGroup,
+                                        color = colors.text.primary,
                                     )
                                     StatusPill(
                                         text = "$handedOverInFloor/$totalInFloor đã bàn giao",
@@ -678,16 +698,16 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                                     if (hasActiveFilter) {
                                         Text(
                                             "Khớp ${matchedInFloor.size}/$totalInFloor căn hộ",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = BrandMutedText,
+                                            style = BqtTheme.typography.bodySm.tabular(),
+                                            color = colors.brand.primary,
                                         )
                                     }
                                 }
                                 Spacer(Modifier.width(6.dp))
                                 Icon(
-                                    AppIcons.ChevronRight,
+                                    BqtIcons.ChevronRight.line,
                                     contentDescription = "Mở tầng ${floor.floorNumber}",
-                                    tint = BrandMutedText,
+                                    tint = colors.text.tertiary,
                                 )
                             }
                         }
@@ -773,118 +793,91 @@ private fun TowerSummaryCard(
     apartmentsPerFloorCount: Int,
     onViewDetail: () -> Unit,
 ) {
+    val colors = BqtTheme.colors
     val totalService = tower.serviceAreaSqm ?: 0.0
     val rentedService = tower.rentedServiceAreaSqm ?: 0.0
-    val (commBg, commFg) = when (tower.communityRoomStatus) {
-        "rented" -> BrandSecondaryContainer to BrandSecondary
-        "scheduled" -> BrandPrimaryContainer to BrandPrimary
-        else -> BrandSuccessContainer to BrandSuccess
+    val commTone = when (tower.communityRoomStatus) {
+        "rented" -> BqtTone.Warning
+        "scheduled" -> BqtTone.Brand
+        else -> BqtTone.Success
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onViewDetail),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(tower.displayTitle, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Đã bàn giao: $handedOverCount/$totalApartmentsCount căn hộ",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = BrandPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        "$residentialFloorsCount tầng ở × $apartmentsPerFloorCount trục/tầng · ${tower.basementFloors} hầm",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrandMutedText,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(BrandPrimaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        AppIcons.ChevronRight,
-                        contentDescription = "Xem chi tiết ${tower.displayTitle}",
-                        tint = BrandPrimary,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-
-            HorizontalDivider(color = BrandSurfaceVariant)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Diện tích dịch vụ cho thuê", style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
+    BqtCard(onClick = onViewDetail) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(tower.displayTitle, style = BqtTheme.typography.titleCard, color = colors.text.primary)
                 Text(
-                    "${formatSqm(rentedService)} / ${formatSqm(totalService)} m²",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Đã bàn giao: $handedOverCount/$totalApartmentsCount căn hộ",
+                    style = BqtTheme.typography.bodyMd.tabular(),
                     fontWeight = FontWeight.Medium,
+                    color = colors.brand.primary,
                 )
-            }
-
-            HorizontalDivider(color = BrandSurfaceVariant)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "Phòng cộng đồng",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    StatusPill(communityRoomStatusLabel(tower.communityRoomStatus), commBg, commFg)
-                }
-                val commAreaText = tower.communityAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa nhập"
                 Text(
-                    commAreaText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    "$residentialFloorsCount tầng ở × $apartmentsPerFloorCount trục/tầng · ${tower.basementFloors} hầm",
+                    style = BqtTheme.typography.bodySm.tabular(),
+                    color = colors.text.secondary,
                 )
             }
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.brand.primarySubtle),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    BqtIcons.ChevronRight.line,
+                    contentDescription = "Xem chi tiết ${tower.displayTitle}",
+                    tint = colors.brand.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        BqtDivider()
+
+        BqtKeyValueRow(
+            label = "Diện tích dịch vụ cho thuê",
+            value = "${formatSqm(rentedService)} / ${formatSqm(totalService)} m²",
+        )
+
+        BqtDivider()
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    "Phòng cộng đồng",
+                    style = BqtTheme.typography.bodyMd,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.text.primary,
+                )
+                BqtStatusPill(communityRoomStatusLabel(tower.communityRoomStatus), commTone)
+            }
+            val commAreaText = tower.communityAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa nhập"
+            Text(
+                commAreaText,
+                style = BqtTheme.typography.bodyMd.tabular(),
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text.primary,
+            )
         }
     }
 }
 
 @Composable
 private fun DetailKeyValueRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-        Spacer(Modifier.width(12.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-    }
+    BqtKeyValueRow(label = label, value = value)
 }
 
 @Composable
@@ -958,14 +951,19 @@ fun TowerDetailScreen(
                 val totalService = curTower.serviceAreaSqm ?: 0.0
                 val rentedService = curTower.rentedServiceAreaSqm ?: 0.0
                 val availableService = (totalService - rentedService).coerceAtLeast(0.0)
-                val (commBg, commFg) = when (curTower.communityRoomStatus) {
-                    "rented" -> BrandSecondaryContainer to BrandSecondary
-                    "scheduled" -> BrandPrimaryContainer to BrandPrimary
-                    else -> BrandSuccessContainer to BrandSuccess
+                val colors = BqtTheme.colors
+                val commTone = when (curTower.communityRoomStatus) {
+                    "rented" -> BqtTone.Warning
+                    "scheduled" -> BqtTone.Brand
+                    else -> BqtTone.Success
                 }
 
                 // Căn hộ đã bàn giao
-                Surface(color = BrandPrimaryContainer, shape = RoundedCornerShape(14.dp)) {
+                Surface(
+                    color = colors.brand.primarySubtle,
+                    shape = BqtTheme.radius.lgShape,
+                    border = BorderStroke(BqtTheme.strokes.card, colors.brand.primary.copy(alpha = 0.2f)),
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -975,134 +973,108 @@ fun TowerDetailScreen(
                     ) {
                         Text(
                             "Căn hộ đã bàn giao",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = BqtTheme.typography.titleGroup,
+                            color = colors.brand.primary,
                         )
                         Text(
                             "$handedOverCount/${towerApts.size} căn",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = BrandPrimary,
+                            style = BqtTheme.typography.headingSection.tabular(),
+                            color = colors.brand.primary,
                         )
                     }
                 }
 
                 // Section 1: Thông tin chung
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text(
-                            "Thông tin chung",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = BrandPrimary,
-                        )
-                        curTower.serviceFloors?.let { DetailKeyValueRow("Số tầng dịch vụ", "$it tầng") }
-                        DetailKeyValueRow(
-                            "Số tầng ở",
-                            "${curTower.apartmentFloors ?: curTower.totalFloors} tầng",
-                        )
-                        curTower.apartmentsPerFloor?.let {
-                            DetailKeyValueRow("Số căn hộ mỗi tầng (số trục)", "$it căn/tầng")
-                        }
-                        DetailKeyValueRow("Tổng số căn hộ", "${curTower.computedApartmentCount ?: towerApts.size} căn hộ")
-                        DetailKeyValueRow("Số tầng hầm", "${curTower.basementFloors} tầng")
-                        DetailKeyValueRow(
-                            "Diện tích sàn ở",
-                            curTower.residentialAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa cập nhật",
-                        )
-                        DetailKeyValueRow("Diện tích dịch vụ", "${formatSqm(totalService)} m²")
-                        DetailKeyValueRow("Diện tích đã cho thuê", "${formatSqm(rentedService)} m²")
-                        DetailKeyValueRow("Diện tích còn trống", "${formatSqm(availableService)} m²")
+                BqtCard {
+                    Text(
+                        "Thông tin chung",
+                        style = BqtTheme.typography.titleCard,
+                        color = colors.brand.primary,
+                    )
+                    curTower.serviceFloors?.let { DetailKeyValueRow("Số tầng dịch vụ", "$it tầng") }
+                    DetailKeyValueRow(
+                        "Số tầng ở",
+                        "${curTower.apartmentFloors ?: curTower.totalFloors} tầng",
+                    )
+                    curTower.apartmentsPerFloor?.let {
+                        DetailKeyValueRow("Số căn hộ mỗi tầng (số trục)", "$it căn/tầng")
+                    }
+                    DetailKeyValueRow("Tổng số căn hộ", "${curTower.computedApartmentCount ?: towerApts.size} căn hộ")
+                    DetailKeyValueRow("Số tầng hầm", "${curTower.basementFloors} tầng")
+                    DetailKeyValueRow(
+                        "Diện tích sàn ở",
+                        curTower.residentialAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa cập nhật",
+                    )
+                    DetailKeyValueRow("Diện tích dịch vụ", "${formatSqm(totalService)} m²")
+                    DetailKeyValueRow("Diện tích đã cho thuê", "${formatSqm(rentedService)} m²")
+                    DetailKeyValueRow("Diện tích còn trống", "${formatSqm(availableService)} m²")
 
-                        if (canUpdate) {
-                            Spacer(Modifier.height(2.dp))
-                            Button(
-                                onClick = { showGeneralEditSheet = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(AppIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Cập nhật")
-                            }
-                        }
+                    if (canUpdate) {
+                        Spacer(Modifier.height(2.dp))
+                        BqtPrimaryButton(
+                            text = "Cập nhật",
+                            leadingIcon = BqtIcons.Edit.line,
+                            onClick = { showGeneralEditSheet = true },
+                        )
                     }
                 }
 
                 // Section 2: Phòng cộng đồng
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                BqtCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "Phòng cộng đồng",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = BrandPrimary,
+                        Text(
+                            "Phòng cộng đồng",
+                            style = BqtTheme.typography.titleCard,
+                            color = colors.brand.primary,
+                        )
+                        BqtStatusPill(communityRoomStatusLabel(curTower.communityRoomStatus), commTone)
+                    }
+
+                    val areaDisplay = curTower.communityAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa cập nhật"
+                    DetailKeyValueRow("Diện tích phòng cộng đồng", areaDisplay)
+
+                    when (curTower.communityRoomStatus) {
+                        "rented" -> {
+                            BqtDivider()
+                            DetailKeyValueRow("Người thuê", curTower.communityTenantName.ifBlank { "-" })
+                            DetailKeyValueRow("Số điện thoại", curTower.communityTenantPhone.ifBlank { "-" })
+                            DetailKeyValueRow(
+                                "Thời gian thuê",
+                                "Từ ${formatMonthYear(curTower.communityRentFromMonth).ifBlank { "?" }} đến ${formatMonthYear(curTower.communityRentToMonth).ifBlank { "?" }}",
                             )
-                            StatusPill(communityRoomStatusLabel(curTower.communityRoomStatus), commBg, commFg)
+                            DetailKeyValueRow(
+                                "Giá thuê",
+                                curTower.communityRentPrice?.let { "${formatVnd(it)} / tháng" } ?: "-",
+                            )
                         }
-
-                        val areaDisplay = curTower.communityAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa cập nhật"
-                        DetailKeyValueRow("Diện tích phòng cộng đồng", areaDisplay)
-
-                        when (curTower.communityRoomStatus) {
-                            "rented" -> {
-                                HorizontalDivider(color = BrandSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
-                                DetailKeyValueRow("Người thuê", curTower.communityTenantName.ifBlank { "-" })
-                                DetailKeyValueRow("Số điện thoại", curTower.communityTenantPhone.ifBlank { "-" })
-                                DetailKeyValueRow(
-                                    "Thời gian thuê",
-                                    "Từ ${formatMonthYear(curTower.communityRentFromMonth).ifBlank { "?" }} đến ${formatMonthYear(curTower.communityRentToMonth).ifBlank { "?" }}",
-                                )
-                                DetailKeyValueRow(
-                                    "Giá thuê",
-                                    curTower.communityRentPrice?.let { "${formatVnd(it)} / tháng" } ?: "-",
-                                )
-                            }
-                            "scheduled" -> {
-                                HorizontalDivider(color = BrandSurfaceVariant, modifier = Modifier.padding(vertical = 2.dp))
-                                DetailKeyValueRow("Tên sự kiện", curTower.communityEventName.ifBlank { "-" })
-                                DetailKeyValueRow("Người đặt", curTower.communityBookerName.ifBlank { "-" })
-                                DetailKeyValueRow("Căn hộ", curTower.communityBookerApartmentCode.ifBlank { "-" })
-                                DetailKeyValueRow("Ngày diễn ra sự kiện", formatDate(curTower.communityEventDate, fallback = "-"))
-                                DetailKeyValueRow("Ngày đặt", formatDate(curTower.communityBookedDate, fallback = "-"))
-                            }
-                            else -> {
-                                Text(
-                                    "Phòng cộng đồng hiện đang trống, sẵn sàng phục vụ cư dân hoặc cho thuê/đặt lịch.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BrandMutedText,
-                                )
-                            }
+                        "scheduled" -> {
+                            BqtDivider()
+                            DetailKeyValueRow("Tên sự kiện", curTower.communityEventName.ifBlank { "-" })
+                            DetailKeyValueRow("Người đặt", curTower.communityBookerName.ifBlank { "-" })
+                            DetailKeyValueRow("Căn hộ", curTower.communityBookerApartmentCode.ifBlank { "-" })
+                            DetailKeyValueRow("Ngày diễn ra sự kiện", formatDate(curTower.communityEventDate, fallback = "-"))
+                            DetailKeyValueRow("Ngày đặt", formatDate(curTower.communityBookedDate, fallback = "-"))
                         }
-
-                        if (canUpdate) {
-                            Spacer(Modifier.height(2.dp))
-                            Button(
-                                onClick = { showCommunityEditSheet = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(AppIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text("Cập nhật")
-                            }
+                        else -> {
+                            Text(
+                                "Phòng cộng đồng hiện đang trống, sẵn sàng phục vụ cư dân hoặc cho thuê/đặt lịch.",
+                                style = BqtTheme.typography.bodySm,
+                                color = colors.text.secondary,
+                            )
                         }
+                    }
+
+                    if (canUpdate) {
+                        Spacer(Modifier.height(2.dp))
+                        BqtPrimaryButton(
+                            text = "Cập nhật",
+                            leadingIcon = BqtIcons.Edit.line,
+                            onClick = { showCommunityEditSheet = true },
+                        )
                     }
                 }
             }
@@ -1170,10 +1142,10 @@ private fun TowerGeneralEditBottomSheet(
     val serviceValid = rentedSrvNum != null && rentedSrvNum >= 0 && (srvNum == null || rentedSrvNum <= srvNum)
     val canSave = !saving && codeValid && (aptFloorsNum != null && aptFloorsNum > 0) && serviceValid
 
-    ModalBottomSheet(
+    val colors = BqtTheme.colors
+    BqtModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -1182,7 +1154,7 @@ private fun TowerGeneralEditBottomSheet(
                 .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1191,106 +1163,113 @@ private fun TowerGeneralEditBottomSheet(
             ) {
                 Text(
                     "Cập nhật thông tin chung",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = BrandPrimary,
+                    style = BqtTheme.typography.headingSection,
+                    color = colors.text.primary,
                 )
-                IconButton(onClick = { if (!saving) onDismiss() }) {
-                    Icon(AppIcons.Close, contentDescription = "Đóng")
+                IconButton(onClick = { if (!saving) onDismiss() }, modifier = Modifier.bqtMinTouchTarget()) {
+                    Icon(BqtIcons.Close.line, contentDescription = "Đóng", tint = colors.text.primary)
                 }
             }
 
             ErrorBanner(error) { error = null }
 
-            OutlinedTextField(
+            BqtTextField(
                 value = code,
                 onValueChange = { code = it },
-                label = { Text("Tên tòa *") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                label = "Tên tòa *",
+                placeholder = "Ví dụ: B1",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                BqtTextField(
                     value = serviceFloors,
                     onValueChange = { serviceFloors = it.filter(Char::isDigit) },
-                    label = { Text("Số tầng dịch vụ") },
+                    label = "Số tầng dịch vụ",
+                    placeholder = "0",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+                    tabularText = true,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                BqtTextField(
                     value = apartmentFloors,
                     onValueChange = { apartmentFloors = it.filter(Char::isDigit) },
-                    label = { Text("Số tầng căn hộ *") },
+                    label = "Số tầng căn hộ *",
+                    placeholder = "0",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+                    tabularText = true,
                     modifier = Modifier.weight(1f),
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                BqtTextField(
                     value = basementFloors,
                     onValueChange = { basementFloors = it.filter(Char::isDigit) },
-                    label = { Text("Số tầng hầm") },
+                    label = "Số tầng hầm",
+                    placeholder = "0",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+                    tabularText = true,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                BqtTextField(
                     value = apartmentsPerFloor,
                     onValueChange = { apartmentsPerFloor = it.filter(Char::isDigit) },
-                    label = { Text("Số căn hộ mỗi tầng") },
+                    label = "Số căn mỗi tầng",
+                    placeholder = "0",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
+                    tabularText = true,
                     modifier = Modifier.weight(1f),
                 )
             }
-            OutlinedTextField(
+            BqtTextField(
                 value = residentialArea,
                 onValueChange = { residentialArea = it },
-                label = { Text("Diện tích sàn ở (m²)") },
+                label = "Diện tích sàn ở (m²)",
+                placeholder = "0",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                tabularText = true,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                BqtTextField(
                     value = serviceArea,
                     onValueChange = { serviceArea = it },
-                    label = { Text("Tổng DT dịch vụ (m²)") },
+                    label = "Tổng DT dịch vụ (m²)",
+                    placeholder = "0",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
+                    tabularText = true,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                BqtTextField(
                     value = rentedServiceArea,
                     onValueChange = { rentedServiceArea = it },
-                    label = { Text("DT đã cho thuê (m²)") },
+                    label = "DT đã cho thuê (m²)",
+                    placeholder = "0",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
+                    tabularText = true,
                     modifier = Modifier.weight(1f),
                 )
             }
             if (!serviceValid) {
                 Text(
                     "Diện tích dịch vụ đã cho thuê không hợp lệ hoặc vượt quá tổng diện tích.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrandError,
+                    style = BqtTheme.typography.bodySm,
+                    color = colors.status.danger.onSubtle,
                 )
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                BqtSecondaryButton(
+                    text = "Hủy",
                     onClick = onDismiss,
                     enabled = !saving,
+                    fullWidth = true,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text("Hủy")
-                }
-                Button(
+                )
+                BqtPrimaryButton(
+                    text = if (saving) "Đang lưu..." else "Lưu thay đổi",
                     enabled = canSave,
+                    loading = saving,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val srvFloors = serviceFloors.toIntOrNull() ?: 0
@@ -1320,9 +1299,7 @@ private fun TowerGeneralEditBottomSheet(
                             }
                         }
                     },
-                ) {
-                    Text(if (saving) "Đang lưu..." else "Lưu thay đổi")
-                }
+                )
             }
         }
     }
@@ -1381,10 +1358,10 @@ private fun TowerCommunityEditBottomSheet(
         else -> true
     }
 
-    ModalBottomSheet(
+    val colors = BqtTheme.colors
+    BqtModalBottomSheet(
         onDismissRequest = { if (!saving) onDismiss() },
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -1393,7 +1370,7 @@ private fun TowerCommunityEditBottomSheet(
                 .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1402,129 +1379,126 @@ private fun TowerCommunityEditBottomSheet(
             ) {
                 Text(
                     "Cập nhật phòng cộng đồng",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = BrandPrimary,
+                    style = BqtTheme.typography.headingSection,
+                    color = colors.text.primary,
                 )
-                IconButton(onClick = { if (!saving) onDismiss() }) {
-                    Icon(AppIcons.Close, contentDescription = "Đóng")
+                IconButton(onClick = { if (!saving) onDismiss() }, modifier = Modifier.bqtMinTouchTarget()) {
+                    Icon(BqtIcons.Close.line, contentDescription = "Đóng", tint = colors.text.primary)
                 }
             }
 
             ErrorBanner(error) { error = null }
 
-            OutlinedTextField(
+            BqtTextField(
                 value = communityArea,
                 onValueChange = { communityArea = it },
-                label = { Text("Diện tích phòng cộng đồng (m²)") },
+                label = "Diện tích phòng cộng đồng (m²)",
+                placeholder = "0",
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
+                tabularText = true,
             )
 
-            Text("Trạng thái phòng cộng đồng:", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Trạng thái phòng cộng đồng:", style = BqtTheme.typography.bodyMd, color = colors.text.primary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("free", "rented", "scheduled").forEach { st ->
-                    FilterChip(
+                    BqtFilterChip(
+                        label = communityRoomStatusLabel(st),
                         selected = roomStatus == st,
                         onClick = { roomStatus = st },
-                        label = { Text(communityRoomStatusLabel(st)) },
                     )
                 }
             }
 
             if (roomStatus == "rented") {
-                OutlinedTextField(
+                BqtTextField(
                     value = tenantName,
                     onValueChange = { tenantName = it },
-                    label = { Text("Tên người thuê *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "Tên người thuê *",
+                    placeholder = "Nhập họ tên",
                 )
-                OutlinedTextField(
+                BqtTextField(
                     value = tenantPhone,
                     onValueChange = { tenantPhone = it },
-                    label = { Text("Số điện thoại người thuê *") },
+                    label = "Số điện thoại người thuê *",
+                    placeholder = "09...",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    tabularText = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    BqtTextField(
                         value = rentFromMonth,
                         onValueChange = { rentFromMonth = it; error = null },
-                        label = { Text("Từ tháng *") },
-                        placeholder = { Text("mm/yyyy") },
-                        singleLine = true,
+                        label = "Từ tháng *",
+                        placeholder = "mm/yyyy",
+                        tabularText = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    BqtTextField(
                         value = rentToMonth,
                         onValueChange = { rentToMonth = it; error = null },
-                        label = { Text("Đến tháng *") },
-                        placeholder = { Text("mm/yyyy") },
-                        singleLine = true,
+                        label = "Đến tháng *",
+                        placeholder = "mm/yyyy",
+                        tabularText = true,
                         modifier = Modifier.weight(1f),
                     )
                 }
-                OutlinedTextField(
+                BqtTextField(
                     value = rentPrice,
                     onValueChange = { rentPrice = it.filter(Char::isDigit) },
-                    label = { Text("Giá thuê / tháng (${systemCurrencyUnit()}) *") },
+                    label = "Giá thuê / tháng (${systemCurrencyUnit()}) *",
+                    placeholder = "0",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    tabularText = true,
                 )
             }
 
             if (roomStatus == "scheduled") {
-                OutlinedTextField(
+                BqtTextField(
                     value = eventName,
                     onValueChange = { eventName = it },
-                    label = { Text("Tên sự kiện *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "Tên sự kiện *",
+                    placeholder = "Nhập tên sự kiện",
                 )
-                Text("Chọn căn hộ người đặt (từ dữ liệu tòa nhà):", style = MaterialTheme.typography.labelMedium)
-                OutlinedTextField(
+                Text("Chọn căn hộ người đặt (từ dữ liệu tòa nhà):", style = BqtTheme.typography.bodyMd, color = colors.text.primary)
+                BqtTextField(
                     value = aptSearch,
                     onValueChange = { aptSearch = it },
-                    label = { Text("Tìm mã căn / tên cư dân (vd: 1205, An)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "",
+                    placeholder = "Tìm mã căn / tên cư dân (vd: 1205, An)",
+                    leadingIcon = { Icon(BqtIcons.Search.line, contentDescription = null, tint = colors.text.tertiary) },
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     matchingApartments.forEach { apt ->
                         val chipLabel = listOf(apt.apartmentCode, apt.contactName)
                             .filter { it.isNotBlank() }
                             .joinToString(" · ")
-                        FilterChip(
+                        BqtFilterChip(
+                            label = chipLabel,
                             selected = bookerAptId == apt.id,
                             onClick = {
                                 bookerAptId = apt.id
                                 bookerAptCode = apt.apartmentCode
                                 bookerName = apt.contactName
                             },
-                            label = { Text(chipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
                 }
                 if (bookerAptCode.isNotBlank()) {
                     Text(
                         "Căn hộ đã chọn: $bookerAptCode",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrandPrimary,
-                        fontWeight = FontWeight.SemiBold,
+                        style = BqtTheme.typography.bodySm.tabular(),
+                        color = colors.brand.primary,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
-                OutlinedTextField(
+                BqtTextField(
                     value = bookerName,
                     onValueChange = { bookerName = it },
-                    label = { Text("Tên người đặt *") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "Tên người đặt *",
+                    placeholder = "Nhập họ tên",
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DateInputField(
@@ -1545,18 +1519,20 @@ private fun TowerCommunityEditBottomSheet(
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                BqtSecondaryButton(
+                    text = "Hủy",
                     onClick = onDismiss,
                     enabled = !saving,
+                    fullWidth = true,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text("Hủy")
-                }
-                Button(
+                )
+                BqtPrimaryButton(
+                    text = if (saving) "Đang lưu..." else "Lưu thay đổi",
                     enabled = canSave,
+                    loading = saving,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val payload = JSONObject()
@@ -1568,7 +1544,7 @@ private fun TowerCommunityEditBottomSheet(
                                 val isoToMonth = parseMonthYearInputToIso(rentToMonth)
                                 if (isoFromMonth.isNullOrBlank() || isoToMonth.isNullOrBlank()) {
                                     error = "Thời gian thuê không hợp lệ. Vui lòng nhập theo định dạng mm/yyyy."
-                                    return@Button
+                                    return@BqtPrimaryButton
                                 }
                                 payload.put("community_tenant_name", tenantName.trim())
                                     .put("community_tenant_phone", tenantPhone.trim())
@@ -1581,7 +1557,7 @@ private fun TowerCommunityEditBottomSheet(
                                 val isoBookedDate = parseDateInputToIso(bookedDate)
                                 if (isoEventDate.isNullOrBlank() || isoBookedDate.isNullOrBlank()) {
                                     error = "Ngày sự kiện / ngày đặt không hợp lệ. Định dạng: ${systemDateLabel()}."
-                                    return@Button
+                                    return@BqtPrimaryButton
                                 }
                                 payload.put("community_event_name", eventName.trim())
                                     .put("community_booker_apartment_id", bookerAptId.ifBlank { JSONObject.NULL })
@@ -1606,9 +1582,7 @@ private fun TowerCommunityEditBottomSheet(
                             }
                         }
                     },
-                ) {
-                    Text(if (saving) "Đang lưu..." else "Lưu thay đổi")
-                }
+                )
             }
         }
     }
@@ -1679,76 +1653,72 @@ fun FloorApartmentsScreen(
             }
 
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            "Đã bàn giao: $handedOverCount/${floorApts.size} căn hộ",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BrandPrimary,
+                val colors = BqtTheme.colors
+                BqtCard {
+                    Text(
+                        "Đã bàn giao: $handedOverCount/${floorApts.size} căn hộ",
+                        style = BqtTheme.typography.titleGroup.tabular(),
+                        color = colors.brand.primary,
+                    )
+                    val unknownCount = floorApts.count { it.status == "unknown" }
+                    @OptIn(ExperimentalLayoutApi::class)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SelectableStatusFilterTag(
+                            label = "Tất cả",
+                            selected = selectedStatusFilter == null,
+                            bg = colors.surface.segmented,
+                            fg = colors.brand.primary,
+                            onClick = { selectedStatusFilter = null },
                         )
-                        val unknownCount = floorApts.count { it.status == "unknown" }
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                        SelectableStatusFilterTag(
+                            label = "Chủ ở: ${floorApts.count { it.status == "owner_occupied" }}",
+                            selected = selectedStatusFilter == "owner_occupied",
+                            bg = colors.status.success.subtle,
+                            fg = colors.status.success.solid,
+                            onClick = {
+                                selectedStatusFilter = if (selectedStatusFilter == "owner_occupied") null else "owner_occupied"
+                            },
+                        )
+                        SelectableStatusFilterTag(
+                            label = "Cho thuê: ${floorApts.count { it.status == "rented" }}",
+                            selected = selectedStatusFilter == "rented",
+                            bg = colors.brand.primarySubtle,
+                            fg = colors.brand.primary,
+                            onClick = {
+                                selectedStatusFilter = if (selectedStatusFilter == "rented") null else "rented"
+                            },
+                        )
+                        SelectableStatusFilterTag(
+                            label = "Trống: ${floorApts.count { it.status == "vacant" }}",
+                            selected = selectedStatusFilter == "vacant",
+                            bg = colors.surface.segmented,
+                            fg = colors.text.secondary,
+                            onClick = {
+                                selectedStatusFilter = if (selectedStatusFilter == "vacant") null else "vacant"
+                            },
+                        )
+                        SelectableStatusFilterTag(
+                            label = "Chưa bàn giao: ${floorApts.count { it.status == "not_handed_over" }}",
+                            selected = selectedStatusFilter == "not_handed_over",
+                            bg = colors.status.warning.subtle,
+                            fg = colors.status.warning.onSubtle,
+                            onClick = {
+                                selectedStatusFilter = if (selectedStatusFilter == "not_handed_over") null else "not_handed_over"
+                            },
+                        )
+                        if (unknownCount > 0) {
                             SelectableStatusFilterTag(
-                                label = "Tất cả",
-                                selected = selectedStatusFilter == null,
-                                bg = BrandSurfaceVariant,
-                                fg = BrandPrimary,
-                                onClick = { selectedStatusFilter = null },
-                            )
-                            SelectableStatusFilterTag(
-                                label = "Chủ ở: ${floorApts.count { it.status == "owner_occupied" }}",
-                                selected = selectedStatusFilter == "owner_occupied",
-                                bg = BrandSuccessContainer,
-                                fg = BrandSuccess,
+                                label = "Chưa xác định: $unknownCount",
+                                selected = selectedStatusFilter == "unknown",
+                                bg = colors.surface.segmented,
+                                fg = colors.text.secondary,
                                 onClick = {
-                                    selectedStatusFilter = if (selectedStatusFilter == "owner_occupied") null else "owner_occupied"
+                                    selectedStatusFilter = if (selectedStatusFilter == "unknown") null else "unknown"
                                 },
                             )
-                            SelectableStatusFilterTag(
-                                label = "Cho thuê: ${floorApts.count { it.status == "rented" }}",
-                                selected = selectedStatusFilter == "rented",
-                                bg = BrandPrimaryContainer,
-                                fg = BrandPrimary,
-                                onClick = {
-                                    selectedStatusFilter = if (selectedStatusFilter == "rented") null else "rented"
-                                },
-                            )
-                            SelectableStatusFilterTag(
-                                label = "Trống: ${floorApts.count { it.status == "vacant" }}",
-                                selected = selectedStatusFilter == "vacant",
-                                bg = BrandSurfaceVariant,
-                                fg = BrandMutedText,
-                                onClick = {
-                                    selectedStatusFilter = if (selectedStatusFilter == "vacant") null else "vacant"
-                                },
-                            )
-                            SelectableStatusFilterTag(
-                                label = "Chưa bàn giao: ${floorApts.count { it.status == "not_handed_over" }}",
-                                selected = selectedStatusFilter == "not_handed_over",
-                                bg = BrandWarningContainer,
-                                fg = BrandWarning,
-                                onClick = {
-                                    selectedStatusFilter = if (selectedStatusFilter == "not_handed_over") null else "not_handed_over"
-                                },
-                            )
-                            if (unknownCount > 0) {
-                                SelectableStatusFilterTag(
-                                    label = "Chưa xác định: $unknownCount",
-                                    selected = selectedStatusFilter == "unknown",
-                                    bg = BrandSurfaceVariant,
-                                    fg = BrandMutedText,
-                                    onClick = {
-                                        selectedStatusFilter = if (selectedStatusFilter == "unknown") null else "unknown"
-                                    },
-                                )
-                            }
                         }
                     }
                 }
@@ -1822,19 +1792,23 @@ private fun SelectableStatusFilterTag(
     val content = if (selected) Color.White else fg
     Surface(
         color = container,
-        shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, if (selected) fg else fg.copy(alpha = 0.25f)),
+        shape = BqtTheme.radius.fullShape,
+        border = BorderStroke(BqtTheme.strokes.card, if (selected) fg else fg.copy(alpha = 0.25f)),
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .defaultMinSize(minHeight = BqtTheme.sizes.minTouchTarget)
+            .clip(BqtTheme.radius.fullShape)
             .clickable(onClick = onClick),
     ) {
-        Text(
-            text = if (selected) "✓ $label" else label,
-            color = content,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = label,
+                color = content,
+                style = BqtTheme.typography.labelBadge,
+            )
+        }
     }
 }
 
@@ -2140,296 +2114,270 @@ fun ApartmentFormScreen(
         ) {
             ErrorBanner(error) { error = null }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (isEdit) {
-                        Text("Thông tin căn hộ & Thông số", style = MaterialTheme.typography.titleLarge, color = BrandPrimary)
+            val colors = BqtTheme.colors
+            BqtCard {
+                if (isEdit) {
+                    Text("Thông tin căn hộ & Thông số", style = BqtTheme.typography.titleCard, color = colors.brand.primary)
+                }
+
+                val curApt = existing
+                if (curApt != null) {
+                    val aptTower = towers.firstOrNull { it.id == curApt.towerId }
+                    val floorNum = towerFloors.firstOrNull { it.id == curApt.floorId }?.floorNumber
+                    BqtSubtleBox {
+                        DetailKeyValueRow("Mã căn hộ", curApt.apartmentCode)
+                        if (aptTower != null || floorNum != null) {
+                            DetailKeyValueRow(
+                                "Vị trí",
+                                listOfNotNull(
+                                    aptTower?.displayTitle,
+                                    floorNum?.let { "Tầng $it" },
+                                    "Trục ${curApt.apartmentNumber}/$maxUnitsPerFloor",
+                                ).joinToString(" · "),
+                            )
+                        }
+                    }
+                } else {
+                    Text("Căn hộ thuộc tòa", style = BqtTheme.typography.bodyMd, color = colors.text.primary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        towers.forEach { tw ->
+                            BqtFilterChip(
+                                label = tw.displayTitle,
+                                selected = towerId == tw.id,
+                                onClick = { towerId = tw.id },
+                            )
+                        }
                     }
 
-                    val curApt = existing
-                    if (curApt != null) {
-                        val aptTower = towers.firstOrNull { it.id == curApt.towerId }
-                        val floorNum = towerFloors.firstOrNull { it.id == curApt.floorId }?.floorNumber
-                        Surface(color = BrandBackground, shape = RoundedCornerShape(10.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                DetailKeyValueRow("Mã căn hộ", curApt.apartmentCode)
-                                if (aptTower != null || floorNum != null) {
-                                    DetailKeyValueRow(
-                                        "Vị trí",
-                                        listOfNotNull(
-                                            aptTower?.displayTitle,
-                                            floorNum?.let { "Tầng $it" },
-                                            "Trục ${curApt.apartmentNumber}/$maxUnitsPerFloor",
-                                        ).joinToString(" · "),
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Text("Căn hộ thuộc tòa", style = MaterialTheme.typography.labelMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            towers.forEach { tw ->
-                                FilterChip(
-                                    selected = towerId == tw.id,
-                                    onClick = { towerId = tw.id },
-                                    label = { Text(tw.displayTitle) },
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        BqtTextField(
+                            value = "Tầng $selectedFloorNumber",
+                            onValueChange = {},
+                            readOnly = true,
+                            showClearIcon = false,
+                            label = "Thuộc tầng ở (${availableFloorNumbers.size} tầng)",
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = floorDropdownExpanded)
+                            },
+                        )
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(BqtTheme.radius.mdShape)
+                                .clickable { floorDropdownExpanded = true },
+                        )
+                        DropdownMenu(
+                            expanded = floorDropdownExpanded,
+                            onDismissRequest = { floorDropdownExpanded = false },
+                            shadowElevation = BqtTheme.elevation.raised,
+                            modifier = Modifier
+                                .background(colors.surface.surface)
+                                .heightIn(max = 280.dp),
+                        ) {
+                            availableFloorNumbers.forEach { floorNum ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "Tầng $floorNum",
+                                            style = BqtTheme.typography.bodyMd.tabular(),
+                                            fontWeight = if (selectedFloorNumber == floorNum) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (selectedFloorNumber == floorNum) colors.brand.primary else colors.text.primary,
+                                        )
+                                    },
+                                    onClick = {
+                                        selectedFloorNumber = floorNum
+                                        floorDropdownExpanded = false
+                                    },
                                 )
                             }
                         }
+                    }
 
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            OutlinedTextField(
-                                value = "Tầng $selectedFloorNumber",
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Thuộc tầng ở (${availableFloorNumbers.size} tầng)") },
-                                trailingIcon = {
-                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = floorDropdownExpanded)
-                                },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .matchParentSize()
-                                    .padding(top = 8.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .clickable { floorDropdownExpanded = true },
-                            )
-                            DropdownMenu(
-                                expanded = floorDropdownExpanded,
-                                onDismissRequest = { floorDropdownExpanded = false },
-                                shadowElevation = 6.dp,
-                                modifier = Modifier.heightIn(max = 280.dp),
-                            ) {
-                                availableFloorNumbers.forEach { floorNum ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                "Tầng $floorNum",
-                                                fontWeight = if (selectedFloorNumber == floorNum) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (selectedFloorNumber == floorNum) BrandPrimary else MaterialTheme.colorScheme.onSurface,
-                                            )
-                                        },
-                                        onClick = {
-                                            selectedFloorNumber = floorNum
-                                            floorDropdownExpanded = false
-                                        },
-                                    )
-                                }
-                            }
+                    val aptNumError = when {
+                        aptNum.isNotEmpty() && (parsedAptNumber == null || parsedAptNumber !in 1..maxUnitsPerFloor) -> {
+                            "Vui lòng nhập số căn từ 1 đến $maxUnitsPerFloor (không dùng số 0 ở đầu)."
                         }
+                        slotAlreadyHandedOver && matchingSlotApartment != null -> {
+                            "Căn hộ ${matchingSlotApartment.apartmentCode} đã ở trạng thái ${apartmentStatusLabel(matchingSlotApartment.status)}. Hãy mở căn hộ để cập nhật."
+                        }
+                        else -> null
+                    }
+                    BqtTextField(
+                        value = aptNum,
+                        onValueChange = { raw ->
+                            aptNum = raw.filter(Char::isDigit).trimStart('0').take(2)
+                        },
+                        label = "Số căn hộ / Trục (1–$maxUnitsPerFloor) *",
+                        placeholder = "Nhập số trục căn hộ",
+                        supportingError = aptNumError,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        tabularText = true,
+                    )
+                    if (aptNumError == null && parsedAptNumber != null && selectedTower != null) {
+                        val previewCode = "${selectedFloorNumber}${parsedAptNumber.toString().padStart(2, '0')}-${selectedTower.code.trim()}"
+                        val noteSuffix = if (matchingSlotApartment != null) {
+                            " (đang ${apartmentStatusLabel(matchingSlotApartment.status)} · sẽ cập nhật bàn giao)"
+                        } else {
+                            " (căn mới)"
+                        }
+                        Text("Mã căn hộ: $previewCode$noteSuffix", style = BqtTheme.typography.bodySm.tabular(), color = colors.brand.primary)
+                    }
+                }
 
-                        OutlinedTextField(
-                            value = aptNum,
-                            onValueChange = { raw ->
-                                aptNum = raw.filter(Char::isDigit).trimStart('0').take(2)
-                            },
-                            label = { Text("Số căn hộ / Trục (1–$maxUnitsPerFloor) *") },
-                            placeholder = { Text("Nhập số trục căn hộ") },
-                            isError = (aptNum.isNotEmpty() && (parsedAptNumber == null || parsedAptNumber !in 1..maxUnitsPerFloor)) || slotAlreadyHandedOver,
-                            supportingText = {
-                                when {
-                                    aptNum.isNotEmpty() && (parsedAptNumber == null || parsedAptNumber !in 1..maxUnitsPerFloor) -> {
-                                        Text("Vui lòng nhập số căn từ 1 đến $maxUnitsPerFloor (không dùng số 0 ở đầu).", color = BrandError)
-                                    }
-                                    slotAlreadyHandedOver && matchingSlotApartment != null -> {
-                                        Text(
-                                            "Căn hộ ${matchingSlotApartment.apartmentCode} đã ở trạng thái ${apartmentStatusLabel(matchingSlotApartment.status)}. Hãy mở căn hộ để cập nhật.",
-                                            color = BrandError,
-                                        )
-                                    }
-                                    parsedAptNumber != null && selectedTower != null -> {
-                                        val previewCode = "${selectedFloorNumber}${parsedAptNumber.toString().padStart(2, '0')}-${selectedTower.code.trim()}"
-                                        val noteSuffix = if (matchingSlotApartment != null) {
-                                            " (đang ${apartmentStatusLabel(matchingSlotApartment.status)} · sẽ cập nhật bàn giao)"
-                                        } else {
-                                            " (căn mới)"
-                                        }
-                                        Text("Mã căn hộ: $previewCode$noteSuffix", color = BrandPrimary)
-                                    }
-                                }
-                            },
+                if (matchingStack != null && (matchingStack.apartmentType.isNotBlank() || matchingStack.bathroomCount != null || matchingStack.areaSqm != null)) {
+                    val inheritedText = buildList {
+                        val typeText = formatApartmentTypeLabel(matchingStack.apartmentType)
+                        if (typeText.isNotBlank()) add(typeText)
+                        matchingStack.bathroomCount?.let { add("$it nhà vệ sinh") }
+                        matchingStack.areaSqm?.let { add("${formatSqm(it)} m²") }
+                    }.joinToString(" · ")
+                    Text(
+                        "Thừa kế trục ${matchingStack.stackNumber}: $inheritedText",
+                        style = BqtTheme.typography.bodySm,
+                        color = colors.brand.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Ghi đè thông số riêng", style = BqtTheme.typography.bodyMd, color = colors.text.primary)
+                    Switch(checked = useOverride, onCheckedChange = { useOverride = it })
+                }
+                if (useOverride) {
+                    BqtTextField(
+                        value = typeOverride,
+                        onValueChange = { typeOverride = it },
+                        label = "Loại căn hộ (vd: 2 ngủ, penthouse)",
+                        placeholder = "Nhập loại căn hộ",
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BqtTextField(
+                            value = bathroomOverride,
+                            onValueChange = { bathroomOverride = it.filter(Char::isDigit) },
+                            label = "Số nhà vệ sinh",
+                            placeholder = "0",
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+                            tabularText = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        BqtTextField(
+                            value = areaOverride,
+                            onValueChange = { areaOverride = it },
+                            label = "Diện tích (m²)",
+                            placeholder = "0",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            tabularText = true,
+                            modifier = Modifier.weight(1f),
                         )
                     }
+                }
 
-                    if (matchingStack != null && (matchingStack.apartmentType.isNotBlank() || matchingStack.bathroomCount != null || matchingStack.areaSqm != null)) {
-                        val inheritedText = buildList {
-                            val typeText = formatApartmentTypeLabel(matchingStack.apartmentType)
-                            if (typeText.isNotBlank()) add(typeText)
-                            matchingStack.bathroomCount?.let { add("$it nhà vệ sinh") }
-                            matchingStack.areaSqm?.let { add("${formatSqm(it)} m²") }
-                        }.joinToString(" · ")
-                        Text(
-                            "Thừa kế trục ${matchingStack.stackNumber}: $inheritedText",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrandPrimary,
-                            fontWeight = FontWeight.Medium,
+                DateInputField(
+                    value = handoverDate,
+                    onValueChange = { handoverDate = it; error = null },
+                    label = "Ngày bàn giao (${systemDateLabel()})",
+                    sheetTitle = "Ngày bàn giao",
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            BqtCard {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf("owner_occupied", "rented", "vacant", "not_handed_over", "unknown").forEach { st ->
+                        BqtFilterChip(
+                            label = apartmentStatusLabel(st),
+                            selected = status == st,
+                            onClick = { status = st },
                         )
                     }
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Ghi đè thông số riêng", style = MaterialTheme.typography.bodyMedium)
-                        Switch(checked = useOverride, onCheckedChange = { useOverride = it })
-                    }
-                    if (useOverride) {
-                        OutlinedTextField(
-                            value = typeOverride,
-                            onValueChange = { typeOverride = it },
-                            label = { Text("Loại căn hộ (vd: 2 ngủ, penthouse)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = bathroomOverride,
-                                onValueChange = { bathroomOverride = it.filter(Char::isDigit) },
-                                label = { Text("Số nhà vệ sinh") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OutlinedTextField(
-                                value = areaOverride,
-                                onValueChange = { areaOverride = it },
-                                label = { Text("Diện tích (m²)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                singleLine = true,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-
-                    DateInputField(
-                        value = handoverDate,
-                        onValueChange = { handoverDate = it; error = null },
-                        label = "Ngày bàn giao (${systemDateLabel()})",
-                        sheetTitle = "Ngày bàn giao",
-                        modifier = Modifier.fillMaxWidth(),
+                }
+                if (!showOwnerSection && existing != null && existing?.contactName?.isNotBlank() == true) {
+                    Text(
+                        "Liên hệ cũ (${existing?.contactName}) được giữ lại an toàn khi ẩn.",
+                        style = BqtTheme.typography.bodySm,
+                        color = colors.text.secondary,
                     )
                 }
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        listOf("owner_occupied", "rented", "vacant", "not_handed_over", "unknown").forEach { st ->
-                            FilterChip(
-                                selected = status == st,
-                                onClick = { status = st },
-                                label = { Text(apartmentStatusLabel(st)) },
-                            )
-                        }
-                    }
-                    if (!showOwnerSection && existing != null && existing?.contactName?.isNotBlank() == true) {
-                        Text(
-                            "Liên hệ cũ (${existing?.contactName}) được giữ lại an toàn khi ẩn.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrandMutedText,
-                        )
-                    }
-                }
-            }
-
             if (showOwnerSection) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Chủ sở hữu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = BrandPrimary)
-                        OutlinedTextField(
-                            value = contactName,
-                            onValueChange = { contactName = it },
-                            label = { Text(if (needsOwnerRequired) "Họ tên *" else "Họ tên") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = contactPhone,
-                            onValueChange = { contactPhone = it },
-                            label = { Text(if (needsOwnerRequired) "Số điện thoại *" else "Số điện thoại") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = contactEmail,
-                            onValueChange = { contactEmail = it },
-                            label = { Text("Email") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                BqtCard {
+                    Text("Chủ sở hữu", style = BqtTheme.typography.titleGroup, color = colors.brand.primary)
+                    BqtTextField(
+                        value = contactName,
+                        onValueChange = { contactName = it },
+                        label = if (needsOwnerRequired) "Họ tên *" else "Họ tên",
+                        placeholder = "Nhập họ tên",
+                    )
+                    BqtTextField(
+                        value = contactPhone,
+                        onValueChange = { contactPhone = it },
+                        label = if (needsOwnerRequired) "Số điện thoại *" else "Số điện thoại",
+                        placeholder = "09...",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        tabularText = true,
+                    )
+                    BqtTextField(
+                        value = contactEmail,
+                        onValueChange = { contactEmail = it },
+                        label = "Email",
+                        placeholder = "example@email.com",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    )
                 }
             }
 
             if (showTenantSection) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Người thuê", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = BrandPrimary)
-                        OutlinedTextField(
-                            value = tenantName,
-                            onValueChange = { tenantName = it },
-                            label = { Text("Họ tên *") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = tenantPhone,
-                            onValueChange = { tenantPhone = it },
-                            label = { Text("Số điện thoại *") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = tenantEmail,
-                            onValueChange = { tenantEmail = it },
-                            label = { Text("Email") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+                BqtCard {
+                    Text("Người thuê", style = BqtTheme.typography.titleGroup, color = colors.brand.primary)
+                    BqtTextField(
+                        value = tenantName,
+                        onValueChange = { tenantName = it },
+                        label = "Họ tên *",
+                        placeholder = "Nhập họ tên",
+                    )
+                    BqtTextField(
+                        value = tenantPhone,
+                        onValueChange = { tenantPhone = it },
+                        label = "Số điện thoại *",
+                        placeholder = "09...",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        tabularText = true,
+                    )
+                    BqtTextField(
+                        value = tenantEmail,
+                        onValueChange = { tenantEmail = it },
+                        label = "Email",
+                        placeholder = "example@email.com",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    )
                 }
             }
         }
 
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp) {
+        Surface(color = BqtTheme.colors.surface.surface, shadowElevation = BqtTheme.elevation.raised) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                BqtSecondaryButton(
+                    text = "Hủy",
                     onClick = onBack,
                     enabled = !saving,
+                    fullWidth = true,
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text("Hủy")
-                }
-                Button(
+                )
+                BqtPrimaryButton(
+                    text = if (saving) "Đang lưu..." else "Lưu",
                     enabled = canSave,
+                    loading = saving,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val cur = existing
@@ -2437,9 +2385,7 @@ fun ApartmentFormScreen(
                             (cur.contactName != contactName.trim() || cur.contactPhone != contactPhone.trim())
                         if (replaced) confirmReplaceContact = true else buildAndSubmit()
                     },
-                ) {
-                    Text(if (saving) "Đang lưu..." else "Lưu")
-                }
+                )
             }
         }
     }
@@ -2477,63 +2423,58 @@ private fun ApartmentItemCard(
     val showTenantContact = apt.status == "rented" &&
         (apt.tenantName.isNotBlank() || apt.tenantPhone.isNotBlank())
 
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+    val colors = BqtTheme.colors
+    BqtCard(onClick = onClick) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Text(
+                        apt.apartmentCode,
+                        style = BqtTheme.typography.titleGroup.tabular(),
+                        color = colors.text.primary,
+                    )
+                    Surface(
+                        color = colors.brand.primarySubtle,
+                        shape = BqtTheme.radius.smShape,
                     ) {
                         Text(
-                            apt.apartmentCode,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            text = "Trục ${apt.apartmentNumber}",
+                            style = BqtTheme.typography.labelBadge.tabular(),
+                            color = colors.brand.primary,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
-                        Surface(
-                            color = BrandPrimaryContainer.copy(alpha = 0.7f),
-                            shape = RoundedCornerShape(6.dp),
-                        ) {
-                            Text(
-                                text = "Trục ${apt.apartmentNumber}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = BrandPrimary,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
                     }
-                    StatusPill(
-                        apartmentStatusLabel(apt.status),
-                        statusBg,
-                        statusFg,
+                }
+                StatusPill(
+                    apartmentStatusLabel(apt.status),
+                    statusBg,
+                    statusFg,
+                )
+            }
+            if (canUpdate) {
+                IconButton(
+                    onClick = onUpdate,
+                    modifier = Modifier.bqtMinTouchTarget(),
+                ) {
+                    Icon(
+                        BqtIcons.Edit.line,
+                        contentDescription = "Cập nhật ${apt.apartmentCode}",
+                        tint = colors.brand.primary,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-                if (canUpdate) {
-                    IconButton(
-                        onClick = onUpdate,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            AppIcons.Edit,
-                            contentDescription = "Cập nhật ${apt.apartmentCode}",
-                            tint = BrandPrimary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
             }
+        }
 
             val meta = buildList {
                 val typeLabel = formatApartmentTypeLabel(apt.effectiveApartmentType)
@@ -2585,7 +2526,6 @@ private fun ApartmentItemCard(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -2645,10 +2585,10 @@ private fun ApartmentDetailBottomSheet(
         apt.contactName.isNotBlank() || apt.contactPhone.isNotBlank() || apt.contactEmail.isNotBlank()
     val showTenantSection = apt.status == "rented"
 
-    ModalBottomSheet(
+    val colors = BqtTheme.colors
+    BqtModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(
             modifier = Modifier
@@ -2656,7 +2596,7 @@ private fun ApartmentDetailBottomSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2666,163 +2606,131 @@ private fun ApartmentDetailBottomSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         "Thông tin căn hộ",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = BrandPrimary,
+                        style = BqtTheme.typography.headingSection,
+                        color = colors.text.primary,
                     )
                     StatusPill(apartmentStatusLabel(apt.status), statusBg, statusFg)
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(AppIcons.Close, contentDescription = "Đóng")
+                IconButton(onClick = onDismiss, modifier = Modifier.bqtMinTouchTarget()) {
+                    Icon(BqtIcons.Close.line, contentDescription = "Đóng", tint = colors.text.primary)
                 }
             }
 
-            Surface(
-                color = BrandBackground,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        "Thông tin căn hộ & Thông số",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = BrandPrimary,
-                    )
-                    DetailKeyValueRow("Mã căn hộ", apt.apartmentCode)
-                    val location = listOfNotNull(
-                        towerCode.takeIf { it.isNotBlank() }?.let { "Tòa $it" },
-                        floorNumber?.let { "Tầng $it" },
-                    ).joinToString(" · ")
-                    if (location.isNotBlank()) {
-                        DetailKeyValueRow("Vị trí", location)
-                    }
-                    DetailKeyValueRow("Trục", "Trục ${apt.apartmentNumber}")
-                    DetailKeyValueRow(
-                        "Loại căn hộ",
-                        formatApartmentTypeLabel(apt.effectiveApartmentType).ifBlank { "Chưa cập nhật" },
-                    )
-                    DetailKeyValueRow(
-                        "Số nhà vệ sinh",
-                        apt.effectiveBathroomCount?.let { "$it nhà vệ sinh" } ?: "Chưa cập nhật",
-                    )
-                    DetailKeyValueRow(
-                        "Diện tích",
-                        apt.effectiveAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa cập nhật",
-                    )
-                    DetailKeyValueRow(
-                        "Thông số",
-                        if (hasOverride) "Ghi đè riêng" else "Kế thừa trục căn hộ",
-                    )
-                    DetailKeyValueRow(
-                        "Ngày bàn giao",
-                        when {
-                            apt.handoverDate.isNotBlank() -> formatDate(apt.handoverDate)
-                            isApartmentHandedOver(apt) -> "Đã bàn giao"
-                            else -> "Chưa bàn giao"
-                        },
-                    )
+            BqtSubtleBox {
+                Text(
+                    "Thông tin căn hộ & Thông số",
+                    style = BqtTheme.typography.titleGroup,
+                    color = colors.brand.primary,
+                )
+                DetailKeyValueRow("Mã căn hộ", apt.apartmentCode)
+                val location = listOfNotNull(
+                    towerCode.takeIf { it.isNotBlank() }?.let { "Tòa $it" },
+                    floorNumber?.let { "Tầng $it" },
+                ).joinToString(" · ")
+                if (location.isNotBlank()) {
+                    DetailKeyValueRow("Vị trí", location)
                 }
+                DetailKeyValueRow("Trục", "Trục ${apt.apartmentNumber}")
+                DetailKeyValueRow(
+                    "Loại căn hộ",
+                    formatApartmentTypeLabel(apt.effectiveApartmentType).ifBlank { "Chưa cập nhật" },
+                )
+                DetailKeyValueRow(
+                    "Số nhà vệ sinh",
+                    apt.effectiveBathroomCount?.let { "$it nhà vệ sinh" } ?: "Chưa cập nhật",
+                )
+                DetailKeyValueRow(
+                    "Diện tích",
+                    apt.effectiveAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa cập nhật",
+                )
+                DetailKeyValueRow(
+                    "Thông số",
+                    if (hasOverride) "Ghi đè riêng" else "Kế thừa trục căn hộ",
+                )
+                DetailKeyValueRow(
+                    "Ngày bàn giao",
+                    when {
+                        apt.handoverDate.isNotBlank() -> formatDate(apt.handoverDate)
+                        isApartmentHandedOver(apt) -> "Đã bàn giao"
+                        else -> "Chưa bàn giao"
+                    },
+                )
             }
 
             if (showOwnerSection) {
-                Surface(
-                    color = BrandBackground,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                BqtSubtleBox {
+                    Text(
+                        "Chủ sở hữu",
+                        style = BqtTheme.typography.titleGroup,
+                        color = colors.brand.primary,
+                    )
+                    DetailKeyValueRow("Họ tên", apt.contactName.ifBlank { "—" })
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "Chủ sở hữu",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = BrandPrimary,
-                        )
-                        DetailKeyValueRow("Họ tên", apt.contactName.ifBlank { "—" })
+                        Text("Số điện thoại", style = BqtTheme.typography.bodySm, color = colors.text.secondary)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Số điện thoại", style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    apt.contactPhone.ifBlank { "—" },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                InlineCallButton(
-                                    phone = apt.contactPhone,
-                                    onCall = { dialPhoneNumber(context, apt.contactPhone) },
-                                )
-                            }
+                            Text(
+                                apt.contactPhone.ifBlank { "—" },
+                                style = BqtTheme.typography.bodyMd.tabular(),
+                                fontWeight = FontWeight.Medium,
+                                color = colors.text.primary,
+                            )
+                            InlineCallButton(
+                                phone = apt.contactPhone,
+                                onCall = { dialPhoneNumber(context, apt.contactPhone) },
+                            )
                         }
-                        DetailKeyValueRow("Email", apt.contactEmail.ifBlank { "—" })
                     }
+                    DetailKeyValueRow("Email", apt.contactEmail.ifBlank { "—" })
                 }
             }
 
             if (showTenantSection) {
-                Surface(
-                    color = BrandBackground,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                BqtSubtleBox {
+                    Text(
+                        "Người thuê",
+                        style = BqtTheme.typography.titleGroup,
+                        color = colors.brand.primary,
+                    )
+                    DetailKeyValueRow("Họ tên", apt.tenantName.ifBlank { "—" })
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            "Người thuê",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = BrandPrimary,
-                        )
-                        DetailKeyValueRow("Họ tên", apt.tenantName.ifBlank { "—" })
+                        Text("Số điện thoại", style = BqtTheme.typography.bodySm, color = colors.text.secondary)
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Số điện thoại", style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    apt.tenantPhone.ifBlank { "—" },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                InlineCallButton(
-                                    phone = apt.tenantPhone,
-                                    onCall = { dialPhoneNumber(context, apt.tenantPhone) },
-                                )
-                            }
+                            Text(
+                                apt.tenantPhone.ifBlank { "—" },
+                                style = BqtTheme.typography.bodyMd.tabular(),
+                                fontWeight = FontWeight.Medium,
+                                color = colors.text.primary,
+                            )
+                            InlineCallButton(
+                                phone = apt.tenantPhone,
+                                onCall = { dialPhoneNumber(context, apt.tenantPhone) },
+                            )
                         }
-                        DetailKeyValueRow("Email", apt.tenantEmail.ifBlank { "—" })
                     }
+                    DetailKeyValueRow("Email", apt.tenantEmail.ifBlank { "—" })
                 }
             }
 
             if (canUpdate) {
-                Button(
+                BqtPrimaryButton(
+                    text = "Cập nhật căn hộ",
+                    leadingIcon = BqtIcons.Edit.line,
                     onClick = onUpdate,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(AppIcons.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Cập nhật căn hộ")
-                }
+                )
             }
         }
     }
@@ -2839,8 +2747,9 @@ private fun ApartmentFilterBottomSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(current) { mutableStateOf(current) }
+    val colors = BqtTheme.colors
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    BqtModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2849,56 +2758,61 @@ private fun ApartmentFilterBottomSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Tiêu chí lọc căn hộ", style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onDismiss) {
-                    Icon(AppIcons.Close, contentDescription = "Đóng")
+                Text("Tiêu chí lọc căn hộ", style = BqtTheme.typography.headingSection, color = colors.text.primary)
+                IconButton(onClick = onDismiss, modifier = Modifier.bqtMinTouchTarget()) {
+                    Icon(BqtIcons.Close.line, contentDescription = "Đóng", tint = colors.text.primary)
                 }
             }
 
-            Text("Trạng thái căn hộ", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
+            Text("Trạng thái căn hộ", style = BqtTheme.typography.bodyMd, color = colors.text.secondary)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BqtFilterChip(
+                    label = "Tất cả",
                     selected = draft.status == null,
                     onClick = { draft = draft.copy(status = null) },
-                    label = { Text("Tất cả") },
                 )
                 listOf("owner_occupied", "rented", "vacant", "not_handed_over", "unknown").forEach { st ->
-                    FilterChip(
+                    BqtFilterChip(
+                        label = apartmentStatusLabel(st),
                         selected = draft.status == st,
                         onClick = { draft = draft.copy(status = if (draft.status == st) null else st) },
-                        label = { Text(apartmentStatusLabel(st)) },
                     )
                 }
             }
 
             if (availableTypes.isNotEmpty()) {
-                Text("Loại căn hộ", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(
+                Text("Loại căn hộ", style = BqtTheme.typography.bodyMd, color = colors.text.secondary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BqtFilterChip(
+                        label = "Tất cả",
                         selected = draft.apartmentType == null,
                         onClick = { draft = draft.copy(apartmentType = null) },
-                        label = { Text("Tất cả") },
                     )
                     availableTypes.forEach { tp ->
-                        FilterChip(
+                        BqtFilterChip(
+                            label = formatApartmentTypeLabel(tp),
                             selected = draft.apartmentType == tp,
                             onClick = { draft = draft.copy(apartmentType = if (draft.apartmentType == tp) null else tp) },
-                            label = { Text(formatApartmentTypeLabel(tp)) },
                         )
                     }
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) {
-                    Text("Đặt lại")
-                }
-                Button(onClick = { onApply(draft) }, modifier = Modifier.weight(1f)) {
-                    Text("Áp dụng")
-                }
+                BqtSecondaryButton(
+                    text = "Đặt lại",
+                    onClick = onReset,
+                    fullWidth = true,
+                    modifier = Modifier.weight(1f),
+                )
+                BqtPrimaryButton(
+                    text = "Áp dụng",
+                    onClick = { onApply(draft) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

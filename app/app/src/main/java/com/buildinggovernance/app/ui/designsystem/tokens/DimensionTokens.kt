@@ -26,28 +26,26 @@ data class BqtSpacingTokens(
 data class BqtSizeTokens(
     val minTouchTarget: Dp = 44.dp,
     val ctaHeight: Dp = 48.dp,
-    val inputHeight: Dp = 48.dp,
+    val inputHeight: Dp = 56.dp,
     val smallBtnHeight: Dp = 36.dp,
     val bottomNavHeight: Dp = 64.dp,
+    val bottomNavIconSize: Dp = 24.dp,
     val bottomNavPadding: Dp = 6.dp,
     val bottomNavMarginHorizontal: Dp = 16.dp,
     val bottomNavMarginBottom: Dp = 12.dp,
 )
 
 /**
- * Corner radius scale (`xs` = 4dp per component spec; `xsChip` = 6dp for compact tags).
+ * Corner radius scale starting at `sm = 8dp` (removed 4dp/6dp compact corners).
  */
 @Immutable
 data class BqtRadiusTokens(
-    val xs: Dp = 4.dp,
-    val xsChip: Dp = 6.dp,
     val sm: Dp = 8.dp,
     val md: Dp = 12.dp,
     val lg: Dp = 16.dp,
     val xl: Dp = 20.dp,
     val full: Dp = 9999.dp,
 ) {
-    val xsShape: RoundedCornerShape get() = RoundedCornerShape(xs)
     val smShape: RoundedCornerShape get() = RoundedCornerShape(sm)
     val mdShape: RoundedCornerShape get() = RoundedCornerShape(md)
     val lgShape: RoundedCornerShape get() = RoundedCornerShape(lg)
@@ -67,6 +65,7 @@ data class BqtStrokeTokens(
 @Immutable
 data class BqtElevationTokens(
     val card: Dp = 2.dp,
+    val raised: Dp = 4.dp,
     val floating: Dp = 8.dp,
     val sheet: Dp = 12.dp,
 )

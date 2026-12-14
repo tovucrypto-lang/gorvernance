@@ -27,7 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.buildinggovernance.app.ui.components.AppIcons
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIconPair
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
 
@@ -35,8 +36,22 @@ data class BqtNavDestination(
     val id: String,
     val label: String,
     val icon: ImageVector,
+    val selectedIcon: ImageVector = icon,
     val badgeCount: Int = 0,
-)
+) {
+    constructor(
+        id: String,
+        label: String,
+        iconPair: BqtIconPair,
+        badgeCount: Int = 0,
+    ) : this(
+        id = id,
+        label = label,
+        icon = iconPair.line,
+        selectedIcon = iconPair.solid,
+        badgeCount = badgeCount,
+    )
+}
 
 /**
  * Atoms-inspired Floating Bottom Navigation Bar (`16dp` side margin, `12dp` bottom inset,
@@ -95,14 +110,14 @@ fun BqtFloatingBottomNavBar(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(spacing.space1),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Box(contentAlignment = Alignment.TopEnd) {
                                 Icon(
-                                    imageVector = dest.icon,
+                                    imageVector = if (selected) dest.selectedIcon else dest.icon,
                                     contentDescription = dest.label,
                                     tint = if (selected) activeTint else inactiveTint,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(sizes.bottomNavIconSize),
                                 )
                                 if (dest.badgeCount > 0) {
                                     Box(
@@ -158,7 +173,7 @@ fun BqtTopOverlayBar(
                     modifier = Modifier.bqtMinTouchTarget(),
                 ) {
                     Icon(
-                        imageVector = AppIcons.Back,
+                        imageVector = BqtIcons.ArrowBack.line,
                         contentDescription = "Quay lại",
                         tint = colors.text.primary,
                     )

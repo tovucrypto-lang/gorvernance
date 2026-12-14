@@ -35,6 +35,19 @@ import com.buildinggovernance.app.ui.AppViewModel
 import com.buildinggovernance.app.ui.MainTab
 import com.buildinggovernance.app.ui.OverlayDestination
 import com.buildinggovernance.app.ui.components.*
+import com.buildinggovernance.app.ui.designsystem.components.BqtButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtButtonVariant
+import com.buildinggovernance.app.ui.designsystem.components.BqtCard
+import com.buildinggovernance.app.ui.designsystem.components.BqtDivider
+import com.buildinggovernance.app.ui.designsystem.components.BqtFilterChip
+import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtStatusPill
+import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
+import com.buildinggovernance.app.ui.designsystem.components.BqtTone
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
+import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
+import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import com.buildinggovernance.app.ui.theme.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -138,8 +151,8 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
             if (loading) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
-                    color = Color(0xFFF3C677),
-                    trackColor = Color.White.copy(alpha = 0.25f),
+                    color = BqtTheme.colors.status.warning.solid,
+                    trackColor = Color.White.copy(alpha = 0.28f),
                 )
             }
             ErrorBanner(error) { error = null }
@@ -293,10 +306,9 @@ private fun HomeHeaderSection(
                     fg = pillFgColor,
                 )
                 if (isSystemAdmin) {
-                    StatusPill(
+                    BqtStatusPill(
                         text = "Admin",
-                        bg = Color(0xFFFDE6BE),
-                        fg = Color(0xFF7A4400),
+                        tone = BqtTone.Warning,
                     )
                 }
             }
@@ -341,31 +353,32 @@ private fun BuildingOverviewSection(
     val context = LocalContext.current
     val floorSummary = if (floorPart.isNotBlank()) "$floorPart$basementPart" else "Tòa nhà chung cư"
 
+    val colors = BqtTheme.colors
     Surface(
         onClick = onViewBuilding,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = Color.White.copy(alpha = 0.97f),
-        shadowElevation = 6.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFBFDAD1)),
+        shape = BqtTheme.radius.xlShape,
+        color = colors.surface.surface.copy(alpha = 0.98f),
+        shadowElevation = BqtTheme.elevation.raised,
+        border = androidx.compose.foundation.BorderStroke(BqtTheme.strokes.card, colors.brand.primary.copy(alpha = 0.16f)),
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(44.dp)
+                        .clip(BqtTheme.radius.mdShape)
                         .background(
-                            Brush.linearGradient(listOf(Color(0xFF164A40), Color(0xFF287363))),
+                            Brush.linearGradient(listOf(colors.brand.primaryHover, colors.brand.primary)),
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        AppIcons.Building,
+                        BqtIcons.Building.line,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(22.dp),
@@ -374,15 +387,14 @@ private fun BuildingOverviewSection(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         buildingName,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0E2C26),
+                        style = BqtTheme.typography.titleCard,
+                        color = colors.text.primary,
                     )
                     if (buildingAddress.isNotBlank()) {
                         Text(
                             buildingAddress,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrandMutedText,
+                            style = BqtTheme.typography.bodySm,
+                            color = colors.text.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -390,32 +402,32 @@ private fun BuildingOverviewSection(
                 }
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
-                        .background(BrandPrimaryContainer),
+                        .background(colors.brand.primarySubtle),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        AppIcons.ChevronRight,
+                        BqtIcons.ChevronRight.line,
                         contentDescription = "Xem chi tiết tòa nhà",
-                        tint = BrandPrimary,
+                        tint = colors.brand.primary,
                         modifier = Modifier.size(20.dp),
                     )
                 }
             }
 
-            // Highlighted architectural banner panel inside hero card
+            // Highlighted architectural banner panel inside hero card (Electric Blue Design System)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(BqtTheme.radius.lgShape)
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(Color(0xFF14473D), Color(0xFF1F6355), Color(0xFF256D5E)),
+                            colors = listOf(Color(0xFF0442A6), colors.brand.primary, colors.action.primaryGradientRight),
                         ),
                     )
                     .clickable(onClick = onViewBuilding)
-                    .padding(14.dp),
+                    .padding(16.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
@@ -426,31 +438,30 @@ private fun BuildingOverviewSection(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = scaleLabel,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = BqtTheme.typography.titleGroup,
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
                             )
                             Text(
                                 text = floorSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFCDE7DF),
+                                style = BqtTheme.typography.bodySm,
+                                color = Color(0xFFDCEBFF),
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.16f),
+                            shape = BqtTheme.radius.fullShape,
+                            color = Color.White.copy(alpha = 0.18f),
                         ) {
                             Text(
                                 text = "${overview.apartments} căn hộ",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFFBE6B8),
-                                fontWeight = FontWeight.Bold,
+                                style = BqtTheme.typography.labelBadge.tabular(),
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
                     }
 
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -459,46 +470,44 @@ private fun BuildingOverviewSection(
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 "Tổng diện tích ở",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFCDE7DF),
+                                style = BqtTheme.typography.bodySm,
+                                color = Color(0xFFDCEBFF),
                             )
                             Text(
                                 "${formatSqm(totalResidentialArea)} m²",
-                                style = MaterialTheme.typography.titleMedium,
+                                style = BqtTheme.typography.titleCard.tabular(),
                                 color = Color.White,
-                                fontWeight = FontWeight.Bold,
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
                                 .height(30.dp)
-                                .background(Color.White.copy(alpha = 0.2f)),
+                                .background(Color.White.copy(alpha = 0.24f)),
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 "Tổng diện tích dịch vụ",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFCDE7DF),
+                                style = BqtTheme.typography.bodySm,
+                                color = Color(0xFFDCEBFF),
                             )
                             Text(
                                 "${formatSqm(totalServiceArea)} m²",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color(0xFFFBE6B8),
-                                fontWeight = FontWeight.Bold,
+                                style = BqtTheme.typography.titleCard.tabular(),
+                                color = colors.status.warning.solid,
                             )
                         }
                     }
                 }
             }
 
-            // 3 trạng thái hiển thị tại Trang chính: Chủ ở, Cho thuê, Chưa bàn giao (bỏ thanh progress & ẩn Trống)
+            // 3 trạng thái hiển thị tại Trang chính: Chủ ở, Cho thuê, Chưa bàn giao
             @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatusPill("Chủ ở: ${overview.ownerOccupied}", BrandSuccessContainer, BrandSuccess)
-                StatusPill("Cho thuê: ${overview.rented}", BrandPrimaryContainer, BrandPrimary)
-                StatusPill("Chưa bàn giao: ${overview.notHandedOver}", BrandWarningContainer, BrandWarning)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                BqtStatusPill("Chủ ở: ${overview.ownerOccupied}", BqtTone.Success)
+                BqtStatusPill("Cho thuê: ${overview.rented}", BqtTone.Brand)
+                BqtStatusPill("Chưa bàn giao: ${overview.notHandedOver}", BqtTone.Warning)
             }
 
             val cleanOperator = buildingProfile?.operatorCompany
@@ -511,9 +520,8 @@ private fun BuildingOverviewSection(
                     if (cleanOperator.isNotBlank()) {
                         Text(
                             text = "Vận hành: $cleanOperator",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = BqtTheme.typography.bodyMd,
+                            color = colors.text.primary,
                         )
                     }
                     if (hotline.isNotBlank()) {
@@ -523,9 +531,8 @@ private fun BuildingOverviewSection(
                         ) {
                             Text(
                                 text = "Hotline: $hotline",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = BqtTheme.typography.bodyMd.tabular(),
+                                color = colors.text.primary,
                             )
                             InlineCallButton(
                                 phone = hotline,
@@ -547,90 +554,84 @@ private fun IssuesOverviewSection(
     onViewAllIssues: () -> Unit,
     onReportIssue: () -> Unit,
 ) {
+    val colors = BqtTheme.colors
     val displayIssues = openIssues.take(2)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Sự cố cần theo dõi ($totalOpenIssuesCount)", style = MaterialTheme.typography.titleLarge)
-                TextButton(onClick = onViewAllIssues, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text("Xem tất cả")
-                    Spacer(Modifier.width(2.dp))
-                    Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
+    BqtCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Sự cố cần theo dõi ($totalOpenIssuesCount)",
+                style = BqtTheme.typography.titleCard,
+                color = colors.text.primary,
+            )
+            TextButton(onClick = onViewAllIssues, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("Xem tất cả", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
+                Spacer(Modifier.width(2.dp))
+                Icon(BqtIcons.ChevronRight.line, contentDescription = null, tint = colors.brand.primary, modifier = Modifier.size(18.dp))
             }
+        }
 
-            if (displayIssues.isEmpty()) {
-                Text(
-                    "Không có sự cố đang mở cần theo dõi.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrandMutedText,
-                )
-            } else {
-                displayIssues.forEachIndexed { index, issue ->
-                    val dotColor = when (issue.priority) {
-                        "high" -> BrandError
-                        "low" -> BrandMutedText
-                        else -> BrandWarning
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onViewAllIssues)
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                issue.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val meta = listOf(issueStatusLabel(issue.status), issue.location)
-                                .filter { it.isNotBlank() }
-                                .joinToString(" · ")
-                            Text(meta, style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-                            PriorityPill(issue.priority)
-                        }
-                    }
-                    if (index < displayIssues.lastIndex) {
-                        HorizontalDivider(color = BrandSurfaceVariant)
-                    }
+        if (displayIssues.isEmpty()) {
+            Text(
+                "Không có sự cố đang mở cần theo dõi.",
+                style = BqtTheme.typography.bodySm,
+                color = colors.text.secondary,
+            )
+        } else {
+            displayIssues.forEachIndexed { index, issue ->
+                val dotColor = when (issue.priority) {
+                    "high" -> colors.status.danger.solid
+                    "low" -> colors.text.tertiary
+                    else -> colors.status.warning.solid
                 }
-            }
-
-            if (canCreateIssue) {
-                Button(
-                    onClick = onReportIssue,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BrandSecondaryContainer,
-                        contentColor = BrandWarning,
-                    ),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(BqtTheme.radius.smShape)
+                        .clickable(onClick = onViewAllIssues)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.Top,
                 ) {
-                    Icon(AppIcons.Alert, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Thông báo sự cố", fontWeight = FontWeight.SemiBold)
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            issue.title,
+                            style = BqtTheme.typography.bodyMd,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.text.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val meta = listOf(issueStatusLabel(issue.status), issue.location)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                        Text(meta, style = BqtTheme.typography.bodySm, color = colors.text.secondary)
+                        PriorityPill(issue.priority)
+                    }
+                }
+                if (index < displayIssues.lastIndex) {
+                    BqtDivider()
                 }
             }
+        }
+
+        if (canCreateIssue) {
+            BqtSecondaryButton(
+                text = "Thông báo sự cố",
+                onClick = onReportIssue,
+                leadingIcon = BqtIcons.Alert.line,
+                fullWidth = true,
+            )
         }
     }
 }
@@ -643,61 +644,51 @@ private fun PriorityTasksSection(
     onOpenAllTasks: () -> Unit,
     onQuickAddTask: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("Công việc ưu tiên", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "Đang mở: ${summary.open} · Quá hạn: ${summary.overdue}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (summary.overdue > 0) BrandError else BrandMutedText,
-                    )
-                }
-                TextButton(onClick = onOpenAllTasks, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text("Xem tất cả")
-                    Spacer(Modifier.width(2.dp))
-                    Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-            }
-
-            if (tasks.isEmpty()) {
+    val colors = BqtTheme.colors
+    BqtCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("Công việc ưu tiên", style = BqtTheme.typography.titleCard, color = colors.text.primary)
                 Text(
-                    "Hiện không có công việc nào cần thực hiện.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrandMutedText,
+                    "Đang mở: ${summary.open} · Quá hạn: ${summary.overdue}",
+                    style = BqtTheme.typography.bodySm.tabular(),
+                    color = if (summary.overdue > 0) colors.status.danger.onSubtle else colors.text.secondary,
                 )
-            } else {
-                tasks.forEachIndexed { index, task ->
-                    TaskPrioritySummaryRow(task = task, onClick = onOpenAllTasks)
-                    if (index < tasks.lastIndex) {
-                        HorizontalDivider(color = BrandSurfaceVariant)
-                    }
-                }
             }
+            TextButton(onClick = onOpenAllTasks, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("Xem tất cả", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
+                Spacer(Modifier.width(2.dp))
+                Icon(BqtIcons.ChevronRight.line, contentDescription = null, tint = colors.brand.primary, modifier = Modifier.size(18.dp))
+            }
+        }
 
-            if (canCreateTask) {
-                Button(
-                    onClick = onQuickAddTask,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BrandPrimaryContainer,
-                        contentColor = BrandPrimary,
-                    ),
-                ) {
-                    Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Thêm công việc", fontWeight = FontWeight.SemiBold)
+        if (tasks.isEmpty()) {
+            Text(
+                "Hiện không có công việc nào cần thực hiện.",
+                style = BqtTheme.typography.bodySm,
+                color = colors.text.secondary,
+            )
+        } else {
+            tasks.forEachIndexed { index, task ->
+                TaskPrioritySummaryRow(task = task, onClick = onOpenAllTasks)
+                if (index < tasks.lastIndex) {
+                    BqtDivider()
                 }
             }
+        }
+
+        if (canCreateTask) {
+            BqtButton(
+                text = "Thêm công việc",
+                onClick = onQuickAddTask,
+                variant = BqtButtonVariant.SubtleTonal,
+                leadingIcon = BqtIcons.PlusCircle.line,
+                fullWidth = true,
+            )
         }
     }
 }
@@ -774,168 +765,160 @@ private fun FinanceOverviewChartSection(
         1L,
     )
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val colors = BqtTheme.colors
+    BqtCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Tài chính ${finance.year}", style = BqtTheme.typography.titleCard, color = colors.text.primary)
+                Text(
+                    "Thống kê tổng quan 3 quỹ",
+                    style = BqtTheme.typography.bodySm,
+                    color = colors.text.secondary,
+                )
+            }
+            TextButton(onClick = onOpenFinance, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("Chi tiết", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
+                Spacer(Modifier.width(2.dp))
+                Icon(BqtIcons.ChevronRight.line, contentDescription = null, tint = colors.brand.primary, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        // Legend (Primary #076AF5 + Expense #F37021)
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            LegendDotLabel("Số dư", colors.chart.fundPrimary)
+            LegendDotLabel("Đã chi", colors.chart.expense)
+        }
+
+        // Biểu đồ cột thống kê 3 quỹ (không dùng stroke, corner >= 8dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(BqtTheme.radius.mdShape)
+                .background(colors.surface.canvas)
+                .clickable(onClick = onOpenFinance)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(Modifier.fillMaxWidth()) {
+                entries.forEach { item ->
+                    Text(
+                        text = formatVndCompact(item.availableOrRemaining),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = BqtTheme.typography.labelBadge.tabular(),
+                        color = colors.chart.fundPrimary,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(132.dp),
+            ) {
+                val gridColor = colors.border.default
+                val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                listOf(0f, 0.5f, 1f).forEach { ratio ->
+                    val y = size.height * (1f - ratio)
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = if (ratio == 0f) 2.5f else 1.5f,
+                        pathEffect = if (ratio == 0f) null else dash,
+                    )
+                }
+
+                val groupWidth = size.width / entries.size
+                val barWidth = (groupWidth * 0.24f).coerceAtMost(28.dp.toPx())
+                val gap = (groupWidth * 0.06f).coerceAtMost(8.dp.toPx())
+                val minNonZeroPx = 8.dp.toPx()
+                val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+
+                entries.forEachIndexed { idx, entry ->
+                    val centerX = groupWidth * idx + groupWidth / 2f
+                    val leftBarX = centerX - gap / 2f - barWidth
+                    val rightBarX = centerX + gap / 2f
+
+                    val availHeight = if (entry.availableOrRemaining > 0L) {
+                        ((entry.availableOrRemaining.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx()))
+                            .coerceAtLeast(minNonZeroPx)
+                    } else 0f
+                    if (availHeight > 0f) {
+                        drawRoundRect(
+                            color = colors.chart.fundPrimary,
+                            topLeft = Offset(leftBarX, size.height - availHeight),
+                            size = Size(barWidth, availHeight),
+                            cornerRadius = corner,
+                        )
+                    }
+
+                    val spentHeight = if (entry.spentOrExpense > 0L) {
+                        ((entry.spentOrExpense.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx()))
+                            .coerceAtLeast(minNonZeroPx)
+                    } else 0f
+                    if (spentHeight > 0f) {
+                        drawRoundRect(
+                            color = colors.chart.expense,
+                            topLeft = Offset(rightBarX, size.height - spentHeight),
+                            size = Size(barWidth, spentHeight),
+                            cornerRadius = corner,
+                        )
+                    }
+                }
+            }
+
+            Row(Modifier.fillMaxWidth()) {
+                entries.forEach { item ->
+                    Text(
+                        text = item.shortLabel,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = BqtTheme.typography.captionNav,
+                        color = colors.text.secondary,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+
+        // Chi tiết 3 quỹ bên dưới biểu đồ
+        entries.forEachIndexed { index, item ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Tài chính ${finance.year}", style = MaterialTheme.typography.titleLarge)
+                Column(
+                    modifier = Modifier.weight(1f).padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(item.fullName, style = BqtTheme.typography.bodyMd, fontWeight = FontWeight.Medium, color = colors.text.primary)
+                    Text(item.baseLabel, style = BqtTheme.typography.bodySm.tabular(), color = colors.text.secondary)
+                }
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val spentSignedText = if (item.spentOrExpense > 0L) "-${formatVnd(item.spentOrExpense)}" else formatVnd(0L)
                     Text(
-                        "Thống kê tổng quan 3 quỹ",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = BrandMutedText,
+                        text = spentSignedText,
+                        style = BqtTheme.typography.bodyMd.tabular(),
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (item.spentOrExpense > 0L) colors.status.danger.onSubtle else colors.text.secondary,
+                    )
+                    Text(
+                        text = "${item.spentRatioText} ${item.ratioBaseNote}",
+                        style = BqtTheme.typography.bodySm.tabular(),
+                        color = colors.text.secondary,
                     )
                 }
-                TextButton(onClick = onOpenFinance, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                    Text("Chi tiết")
-                    Spacer(Modifier.width(2.dp))
-                    Icon(AppIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
             }
-
-            // Legend
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                LegendDotLabel("Số dư", BrandPrimary)
-                LegendDotLabel("Đã chi", BrandSecondary)
-            }
-
-            // Biểu đồ cột thống kê 3 quỹ
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(BrandBackground)
-                    .clickable(onClick = onOpenFinance)
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                // Nhãn giá trị phía trên mỗi cặp cột
-                Row(Modifier.fillMaxWidth()) {
-                    entries.forEach { item ->
-                        Text(
-                            text = formatVndCompact(item.availableOrRemaining),
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = BrandPrimary,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-
-                // Canvas vẽ cột đối xứng + lưới tham chiếu
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(132.dp),
-                ) {
-                    val gridColor = Color(0xFFD5DDD9)
-                    val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-                    listOf(0f, 0.5f, 1f).forEach { ratio ->
-                        val y = size.height * (1f - ratio)
-                        drawLine(
-                            color = gridColor,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = if (ratio == 0f) 2.5f else 1.5f,
-                            pathEffect = if (ratio == 0f) null else dash,
-                        )
-                    }
-
-                    val groupWidth = size.width / entries.size
-                    val barWidth = (groupWidth * 0.24f).coerceAtMost(28.dp.toPx())
-                    val gap = (groupWidth * 0.06f).coerceAtMost(8.dp.toPx())
-                    val minNonZeroPx = 7.dp.toPx()
-                    val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
-
-                    entries.forEachIndexed { idx, entry ->
-                        val centerX = groupWidth * idx + groupWidth / 2f
-                        val leftBarX = centerX - gap / 2f - barWidth
-                        val rightBarX = centerX + gap / 2f
-
-                        val availHeight = if (entry.availableOrRemaining > 0L) {
-                            ((entry.availableOrRemaining.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx()))
-                                .coerceAtLeast(minNonZeroPx)
-                        } else 0f
-                        if (availHeight > 0f) {
-                            drawRoundRect(
-                                color = BrandPrimary,
-                                topLeft = Offset(leftBarX, size.height - availHeight),
-                                size = Size(barWidth, availHeight),
-                                cornerRadius = corner,
-                            )
-                        }
-
-                        val spentHeight = if (entry.spentOrExpense > 0L) {
-                            ((entry.spentOrExpense.toFloat() / maxVal.toFloat()) * (size.height - 8.dp.toPx()))
-                                .coerceAtLeast(minNonZeroPx)
-                        } else 0f
-                        if (spentHeight > 0f) {
-                            drawRoundRect(
-                                color = BrandSecondary,
-                                topLeft = Offset(rightBarX, size.height - spentHeight),
-                                size = Size(barWidth, spentHeight),
-                                cornerRadius = corner,
-                            )
-                        }
-                    }
-                }
-
-                // Nhãn trục X (3 quỹ)
-                Row(Modifier.fillMaxWidth()) {
-                    entries.forEach { item ->
-                        Text(
-                            text = item.shortLabel,
-                            modifier = Modifier.weight(1f),
-                            textAlign = TextAlign.Center,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
-
-            // Chi tiết 3 quỹ bên dưới biểu đồ: trái = Tên quỹ + Hạn mức / Số dư hiện tại; phải = Đã chi + %
-            entries.forEachIndexed { index, item ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f).padding(end = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(item.fullName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        Text(item.baseLabel, style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-                    }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        val spentSignedText = if (item.spentOrExpense > 0L) "-${formatVnd(item.spentOrExpense)}" else formatVnd(0L)
-                        Text(
-                            text = spentSignedText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (item.spentOrExpense > 0L) BrandError else BrandMutedText,
-                        )
-                        Text(
-                            text = "${item.spentRatioText} ${item.ratioBaseNote}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrandMutedText,
-                        )
-                    }
-                }
-                if (index < entries.lastIndex) {
-                    HorizontalDivider(color = BrandSurfaceVariant)
-                }
+            if (index < entries.lastIndex) {
+                BqtDivider()
             }
         }
     }
@@ -944,8 +927,8 @@ private fun FinanceOverviewChartSection(
 @Composable
 private fun LegendDotLabel(label: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(modifier = Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(color))
-        Text(label, style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
+        Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
+        Text(label, style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
     }
 }
 
@@ -960,46 +943,53 @@ private fun ReportIssueFromHomeDialog(
     var location by remember(defaultLocation) { mutableStateOf(defaultLocation) }
     var priority by remember { mutableStateOf("medium") }
     var description by remember { mutableStateOf("") }
+    val colors = BqtTheme.colors
 
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        title = { Text("Thông báo sự cố") },
+        shape = BqtTheme.radius.lgShape,
+        containerColor = colors.surface.surface,
+        title = { Text("Thông báo sự cố", style = BqtTheme.typography.headingSection, color = colors.text.primary) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                BqtTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Tiêu đề sự cố *") },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "Tiêu đề sự cố *",
+                    placeholder = "Mô tả ngắn gọn sự cố",
                 )
-                OutlinedTextField(
+                BqtTextField(
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text("Vị trí (Tháp / Tầng / Khu vực)") },
-                    modifier = Modifier.fillMaxWidth(),
+                    label = "Vị trí (Tháp / Tầng / Khu vực)",
+                    placeholder = "Ví dụ: Tòa B1 - Tầng 12",
                 )
-                Text("Mức độ ưu tiên:", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Mức độ ưu tiên:", style = BqtTheme.typography.bodyMd, color = colors.text.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("low", "medium", "high").forEach { p ->
-                        FilterChip(
+                        BqtFilterChip(
+                            label = priorityLabel(p),
                             selected = priority == p,
                             onClick = { priority = p },
-                            label = { Text(priorityLabel(p)) },
                         )
                     }
                 }
-                OutlinedTextField(
+                BqtTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Mô tả chi tiết") },
+                    label = "Mô tả chi tiết",
+                    placeholder = "Nhập thông tin bổ sung...",
+                    singleLine = false,
                     minLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
         confirmButton = {
-            Button(
+            BqtPrimaryButton(
+                text = if (saving) "Đang gửi..." else "Gửi thông báo",
                 enabled = !saving && title.isNotBlank(),
+                loading = saving,
+                fullWidth = false,
                 onClick = {
                     val payload = JSONObject()
                         .put("title", title.trim())
@@ -1010,12 +1000,14 @@ private fun ReportIssueFromHomeDialog(
                         .put("description", description.trim().ifBlank { JSONObject.NULL })
                     onSubmit(payload)
                 },
-            ) {
-                Text(if (saving) "Đang gửi..." else "Gửi thông báo")
-            }
+            )
         },
         dismissButton = {
-            TextButton(enabled = !saving, onClick = onDismiss) { Text("Hủy") }
+            BqtSecondaryButton(
+                text = "Hủy",
+                enabled = !saving,
+                onClick = onDismiss,
+            )
         },
     )
 }

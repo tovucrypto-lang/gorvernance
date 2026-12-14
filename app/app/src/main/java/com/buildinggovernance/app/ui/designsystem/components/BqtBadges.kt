@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,19 +46,20 @@ fun BqtTone.statusColor(): BqtStatusColor {
             solid = colors.brand.primary,
             subtle = colors.brand.primarySubtle,
             border = colors.brand.primary.copy(alpha = 0.25f),
+            onSubtle = colors.brand.primary,
+            onSolid = colors.brand.onPrimary,
         )
     }
 }
 
 /**
- * Semantic Status Pill (`radius-full`, subtle tint + `1dp` border + solid badge text).
+ * Semantic Status Pill (`radius-full`, subtle tint + `1dp` border + clean label without dot indicator).
  */
 @Composable
 fun BqtStatusPill(
     text: String,
     tone: BqtTone,
     modifier: Modifier = Modifier,
-    showDot: Boolean = false,
 ) {
     val palette = tone.statusColor()
     Surface(
@@ -69,27 +68,14 @@ fun BqtStatusPill(
         border = BorderStroke(BqtTheme.strokes.card, palette.border),
         modifier = modifier,
     ) {
-        Row(
+        Text(
+            text = text,
+            color = palette.onSubtle,
+            style = BqtTheme.typography.labelBadge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (showDot) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(CircleShape)
-                        .background(palette.solid),
-                )
-            }
-            Text(
-                text = text,
-                color = palette.solid,
-                style = BqtTheme.typography.labelBadge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        )
     }
 }
 

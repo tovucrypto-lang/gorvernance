@@ -52,6 +52,18 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.PopupProperties
 import com.buildinggovernance.app.model.MaintenanceRecord
 import com.buildinggovernance.app.model.TaskItem
+import com.buildinggovernance.app.ui.designsystem.components.BqtButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtButtonVariant
+import com.buildinggovernance.app.ui.designsystem.components.BqtCard
+import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtSmallActionButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
+import com.buildinggovernance.app.ui.designsystem.components.BqtTone
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
+import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
+import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
+import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import com.buildinggovernance.app.ui.theme.*
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
@@ -419,11 +431,45 @@ fun systemStatusColors(status: String): Pair<Color, Color> = when (status) {
 }
 
 fun systemCategoryIcon(category: String): ImageVector = when {
-    category.contains("Thang máy", ignoreCase = true) -> AppIcons.Elevator
-    category.contains("nước", ignoreCase = true) || category.contains("bơm", ignoreCase = true) -> AppIcons.WaterDrop
-    category.contains("PCCC", ignoreCase = true) || category.contains("cháy", ignoreCase = true) -> AppIcons.FireSafety
-    category.contains("điện", ignoreCase = true) || category.contains("phát", ignoreCase = true) -> AppIcons.Bolt
-    else -> AppIcons.SystemChip
+    category.contains("PCCC", ignoreCase = true) ||
+        category.contains("cháy", ignoreCase = true) -> BqtIcons.FireSafety.line
+    category.contains("thoát nước", ignoreCase = true) ||
+        category.contains("nước thải", ignoreCase = true) -> BqtIcons.Drainage.line
+    category.contains("chống ngập", ignoreCase = true) ||
+        category.contains("ngập", ignoreCase = true) -> BqtIcons.FloodProtection.line
+    category.contains("nước", ignoreCase = true) ||
+        category.contains("bơm", ignoreCase = true) -> BqtIcons.WaterSupply.line
+    category.contains("chống sét", ignoreCase = true) ||
+        category.contains("sét", ignoreCase = true) -> BqtIcons.LightningProtection.line
+    category.contains("chiếu sáng", ignoreCase = true) ||
+        category.contains("đèn", ignoreCase = true) -> BqtIcons.Lighting.line
+    category.contains("điện", ignoreCase = true) ||
+        category.contains("phát", ignoreCase = true) -> BqtIcons.Electrical.line
+    category.contains("rác", ignoreCase = true) ||
+        category.contains("vệ sinh", ignoreCase = true) -> BqtIcons.WasteCollection.line
+    category.contains("thang máy", ignoreCase = true) -> BqtIcons.Elevator.line
+    category.contains("thông gió", ignoreCase = true) ||
+        category.contains("điều hòa", ignoreCase = true) ||
+        category.contains("hvac", ignoreCase = true) -> BqtIcons.Ventilation.line
+    category.contains("camera", ignoreCase = true) ||
+        category.contains("an ninh", ignoreCase = true) -> BqtIcons.CameraSecurity.line
+    category.contains("parking", ignoreCase = true) ||
+        category.contains("đỗ xe", ignoreCase = true) ||
+        category.contains("bãi xe", ignoreCase = true) -> BqtIcons.CarParking.line
+    category.contains("viễn thông", ignoreCase = true) ||
+        category.contains("cáp", ignoreCase = true) -> BqtIcons.TelecomCable.line
+    category.contains("internet", ignoreCase = true) ||
+        category.contains("mạng", ignoreCase = true) ||
+        category.contains("wifi", ignoreCase = true) -> BqtIcons.InternetNetwork.line
+    category.contains("âm thanh", ignoreCase = true) ||
+        category.contains("loa", ignoreCase = true) -> BqtIcons.PublicAudio.line
+    category.contains("cây xanh", ignoreCase = true) ||
+        category.contains("cảnh quan", ignoreCase = true) -> BqtIcons.Greenery.line
+    category.contains("cộng đồng", ignoreCase = true) ||
+        category.contains("hội trường", ignoreCase = true) -> BqtIcons.CommunityRoom.line
+    category.contains("dịch vụ", ignoreCase = true) ||
+        category.contains("thương mại", ignoreCase = true) -> BqtIcons.ServiceZone.line
+    else -> BqtIcons.Operations.line
 }
 
 fun dialPhoneNumber(context: Context, rawPhone: String) {
@@ -443,19 +489,20 @@ fun InlineCallButton(
     modifier: Modifier = Modifier,
 ) {
     if (phone.isBlank()) return
+    val colors = BqtTheme.colors
     Box(
         modifier = modifier
-            .size(28.dp)
+            .size(32.dp)
             .clip(CircleShape)
-            .background(BrandPrimaryContainer)
+            .background(colors.brand.primarySubtle)
             .clickable(onClick = onCall),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             AppIcons.Phone,
             contentDescription = "Gọi $phone",
-            tint = BrandPrimary,
-            modifier = Modifier.size(15.dp),
+            tint = colors.brand.primary,
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -479,20 +526,21 @@ fun TaskPrioritySummaryRow(
     originBadge: String? = null,
     onClick: () -> Unit,
 ) {
+    val colors = BqtTheme.colors
     val (thumbBg, thumbFg) = when {
-        task.isOverdue -> BrandErrorContainer to BrandError
-        task.isDueToday || task.priority == "high" -> BrandWarningContainer to BrandWarning
-        else -> BrandPrimaryContainer to BrandPrimary
+        task.isOverdue -> colors.status.danger.subtle to colors.status.danger.onSubtle
+        task.isDueToday || task.priority == "high" -> colors.status.warning.subtle to colors.status.warning.onSubtle
+        else -> colors.brand.primarySubtle to colors.brand.primary
     }
     val thumbIcon = when {
-        task.category.contains("Tài chính", ignoreCase = true) -> AppIcons.Finance
+        task.category.contains("Tài chính", ignoreCase = true) -> BqtIcons.Finance.line
         task.category.contains("Kỹ thuật", ignoreCase = true) ||
             task.category.contains("Vận hành", ignoreCase = true) ||
-            task.category.contains("Quản trị", ignoreCase = true) -> AppIcons.Operations
+            task.category.contains("Quản trị", ignoreCase = true) -> BqtIcons.Operations.line
         task.category.contains("PCCC", ignoreCase = true) ||
-            task.category.contains("Kiểm tra", ignoreCase = true) -> AppIcons.Alert
-        task.category.contains("Cư dân", ignoreCase = true) -> AppIcons.Building
-        else -> AppIcons.Task
+            task.category.contains("Kiểm tra", ignoreCase = true) -> BqtIcons.Alert.line
+        task.category.contains("Cư dân", ignoreCase = true) -> BqtIcons.Building.line
+        else -> BqtIcons.Task.line
     }
     val (statusBg, statusFg) = taskStatusColors(task.status)
     val dueText = buildString {
@@ -502,15 +550,15 @@ fun TaskPrioritySummaryRow(
         else if (task.isDueToday) append(" · Hôm nay")
     }
     val dueColor = when {
-        task.isOverdue -> BrandError
-        task.isDueToday -> BrandWarning
-        else -> BrandMutedText
+        task.isOverdue -> colors.status.danger.onSubtle
+        task.isDueToday -> colors.status.warning.onSubtle
+        else -> colors.text.secondary
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(BqtTheme.radius.mdShape)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.Top,
@@ -519,7 +567,7 @@ fun TaskPrioritySummaryRow(
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(46.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(BqtTheme.radius.mdShape)
                 .background(thumbBg),
             contentAlignment = Alignment.Center,
         ) {
@@ -534,13 +582,14 @@ fun TaskPrioritySummaryRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = BqtTheme.typography.titleGroup,
+                color = colors.text.primary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = dueText,
-                style = MaterialTheme.typography.bodySmall,
+                style = BqtTheme.typography.bodySm.tabular(),
                 color = dueColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -551,16 +600,16 @@ fun TaskPrioritySummaryRow(
             ) {
                 StatusPill(taskStatusLabel(task.status), statusBg, statusFg)
                 if (!originBadge.isNullOrBlank()) {
-                    StatusPill(originBadge, BrandSurfaceVariant, BrandMutedText)
+                    StatusPill(originBadge, colors.surface.segmented, colors.text.secondary)
                 }
             }
         }
         if (showChevron) {
             Spacer(Modifier.width(6.dp))
             Icon(
-                AppIcons.ChevronRight,
+                BqtIcons.ChevronRight.line,
                 contentDescription = null,
-                tint = BrandMutedText,
+                tint = colors.text.tertiary,
                 modifier = Modifier.padding(top = 12.dp).size(18.dp),
             )
         }
@@ -575,12 +624,13 @@ fun MaintenanceFollowUpSummaryRow(
     showOriginBadge: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val colors = BqtTheme.colors
     val overdue = isMaintenanceOverdue(record)
     val dueToday = isMaintenanceDueToday(record)
     val (thumbBg, thumbFg) = when {
-        overdue -> BrandErrorContainer to BrandError
-        dueToday || record.status == "in_progress" -> BrandWarningContainer to BrandWarning
-        else -> BrandPrimaryContainer to BrandPrimary
+        overdue -> colors.status.danger.subtle to colors.status.danger.onSubtle
+        dueToday || record.status == "in_progress" -> colors.status.warning.subtle to colors.status.warning.onSubtle
+        else -> colors.brand.primarySubtle to colors.brand.primary
     }
     val (stBg, stFg) = maintenanceStatusColors(record.status)
     val dateStr = record.scheduledAt.ifBlank { record.completedAt }.take(10)
@@ -592,15 +642,15 @@ fun MaintenanceFollowUpSummaryRow(
         if (systemName.isNotBlank()) append(" · $systemName")
     }
     val dateColor = when {
-        overdue -> BrandError
-        dueToday -> BrandWarning
-        else -> BrandMutedText
+        overdue -> colors.status.danger.onSubtle
+        dueToday -> colors.status.warning.onSubtle
+        else -> colors.text.secondary
     }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(BqtTheme.radius.mdShape)
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.Top,
@@ -609,12 +659,12 @@ fun MaintenanceFollowUpSummaryRow(
             modifier = Modifier
                 .padding(top = 2.dp)
                 .size(46.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(BqtTheme.radius.mdShape)
                 .background(thumbBg),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                AppIcons.Calendar,
+                BqtIcons.Calendar.line,
                 contentDescription = "Lịch bảo trì, sửa chữa",
                 tint = thumbFg,
                 modifier = Modifier.size(22.dp),
@@ -624,13 +674,14 @@ fun MaintenanceFollowUpSummaryRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = record.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = BqtTheme.typography.titleGroup,
+                color = colors.text.primary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = scheduleText,
-                style = MaterialTheme.typography.bodySmall,
+                style = BqtTheme.typography.bodySm.tabular(),
                 color = dateColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -648,9 +699,9 @@ fun MaintenanceFollowUpSummaryRow(
         if (showChevron) {
             Spacer(Modifier.width(6.dp))
             Icon(
-                AppIcons.ChevronRight,
+                BqtIcons.ChevronRight.line,
                 contentDescription = null,
-                tint = BrandMutedText,
+                tint = colors.text.tertiary,
                 modifier = Modifier.padding(top = 12.dp).size(18.dp),
             )
         }
@@ -765,13 +816,28 @@ fun MemberAvatar(
 
 @Composable
 fun StatusPill(text: String, bg: Color, fg: Color) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(bg)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+    val colors = BqtTheme.colors
+    val borderColor = when (bg) {
+        colors.status.warning.subtle -> colors.status.warning.border
+        colors.status.danger.subtle -> colors.status.danger.border
+        colors.status.success.subtle -> colors.status.success.border
+        colors.brand.primarySubtle -> colors.brand.primary.copy(alpha = 0.25f)
+        BrandSecondaryContainer -> BrandSecondary.copy(alpha = 0.35f)
+        else -> fg.copy(alpha = 0.22f)
+    }
+    Surface(
+        color = bg,
+        shape = BqtTheme.radius.fullShape,
+        border = BorderStroke(BqtTheme.strokes.card, borderColor),
     ) {
-        Text(text, color = fg, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            text = text,
+            color = fg,
+            style = BqtTheme.typography.labelBadge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -788,47 +854,27 @@ fun PriorityPill(priority: String) {
 @Composable
 fun AttachmentCtaButton(
     label: String,
-    icon: ImageVector = AppIcons.Document,
+    icon: ImageVector = BqtIcons.Document.line,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, BrandPrimary.copy(alpha = 0.35f)),
-        modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = BrandPrimary,
-                modifier = Modifier.size(16.dp),
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = BrandPrimary,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    BqtSmallActionButton(
+        text = label,
+        onClick = onClick,
+        leadingIcon = icon,
+        tone = BqtTone.Brand,
+        modifier = modifier,
+    )
 }
 
 @Composable
 fun ErrorBanner(message: String?, onDismiss: (() -> Unit)? = null) {
     if (message.isNullOrBlank()) return
+    val danger = BqtTheme.colors.status.danger
     Surface(
-        color = BrandErrorContainer,
-        shape = RoundedCornerShape(12.dp),
+        color = danger.subtle,
+        shape = BqtTheme.radius.mdShape,
+        border = BorderStroke(BqtTheme.strokes.card, danger.border),
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
     ) {
         Row(
@@ -836,9 +882,16 @@ fun ErrorBanner(message: String?, onDismiss: (() -> Unit)? = null) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(message, color = BrandError, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(
+                message,
+                color = danger.onSubtle,
+                style = BqtTheme.typography.bodyMd,
+                modifier = Modifier.weight(1f),
+            )
             if (onDismiss != null) {
-                TextButton(onClick = onDismiss) { Text("Đóng") }
+                TextButton(onClick = onDismiss) {
+                    Text("Đóng", style = BqtTheme.typography.labelBtn, color = danger.onSubtle)
+                }
             }
         }
     }
@@ -884,12 +937,13 @@ fun AppToastOverlay(modifier: Modifier = Modifier) {
         exit = fadeOut(),
         modifier = modifier,
     ) {
+        val colors = BqtTheme.colors
         Surface(
-            color = Color(0xFF1E2925),
-            contentColor = Color.White,
-            shape = RoundedCornerShape(24.dp),
-            shadowElevation = 8.dp,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            color = colors.text.primary,
+            contentColor = colors.text.inverse,
+            shape = BqtTheme.radius.fullShape,
+            shadowElevation = BqtTheme.elevation.floating,
+            border = BorderStroke(BqtTheme.strokes.card, Color.White.copy(alpha = 0.14f)),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
@@ -897,15 +951,15 @@ fun AppToastOverlay(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = AppIcons.Check,
+                    imageVector = BqtIcons.CheckCircle.solid,
                     contentDescription = null,
-                    tint = Color(0xFF6EE7B7),
+                    tint = Color(0xFF4ADE80),
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = msg.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
+                    style = BqtTheme.typography.bodyMd,
+                    color = colors.text.inverse,
                 )
             }
         }
@@ -924,8 +978,9 @@ fun InfoBanner(message: String?, onDismiss: (() -> Unit)? = null) {
 
 @Composable
 fun LocalTestModeBanner(isSandbox: Boolean) {
+    val warning = BqtTheme.colors.status.warning
     Surface(
-        color = BrandWarningContainer,
+        color = warning.subtle,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
@@ -934,8 +989,8 @@ fun LocalTestModeBanner(isSandbox: Boolean) {
             } else {
                 "CHẾ ĐỘ DEBUG · Kết nối Local Backend Test Server"
             },
-            color = BrandWarning,
-            style = MaterialTheme.typography.labelMedium,
+            color = warning.onSubtle,
+            style = BqtTheme.typography.labelBadge,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
     }
@@ -943,15 +998,9 @@ fun LocalTestModeBanner(isSandbox: Boolean) {
 
 @Composable
 fun EmptyStateCard(title: String, hint: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(hint, style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-        }
+    BqtCard(modifier = Modifier.padding(vertical = 6.dp)) {
+        Text(title, style = BqtTheme.typography.titleGroup, color = BqtTheme.colors.text.primary)
+        Text(hint, style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
     }
 }
 
@@ -962,9 +1011,11 @@ fun SectionHeader(title: String, actionLabel: String? = null, onAction: (() -> U
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge)
+        Text(title, style = BqtTheme.typography.headingSection, color = BqtTheme.colors.text.primary)
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) { Text(actionLabel) }
+            TextButton(onClick = onAction) {
+                Text(actionLabel, style = BqtTheme.typography.labelBtn, color = BqtTheme.colors.brand.primary)
+            }
         }
     }
 }
@@ -977,18 +1028,29 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = BqtTheme.colors
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message) },
+        shape = BqtTheme.radius.lgShape,
+        containerColor = colors.surface.surface,
+        title = {
+            Text(title, style = BqtTheme.typography.headingSection, color = colors.text.primary)
+        },
+        text = {
+            Text(message, style = BqtTheme.typography.bodyMd, color = colors.text.secondary)
+        },
         confirmButton = {
-            Button(
+            BqtButton(
+                text = confirmText,
                 onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(containerColor = BrandError),
-            ) { Text(confirmText) }
+                variant = BqtButtonVariant.Destructive,
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Hủy") }
+            BqtSecondaryButton(
+                text = "Hủy",
+                onClick = onDismiss,
+            )
         },
     )
 }
@@ -1000,19 +1062,50 @@ fun FilterIconButtonWithBadge(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val colors = BqtTheme.colors
     BadgedBox(
         badge = {
             if (activeCount > 0) {
-                Badge(containerColor = BrandPrimary, contentColor = Color.White) {
-                    Text("$activeCount", fontSize = 10.sp)
+                Badge(containerColor = colors.brand.primary, contentColor = colors.brand.onPrimary) {
+                    Text("$activeCount", style = BqtTheme.typography.captionNav)
                 }
             }
         },
     ) {
-        IconButton(onClick = onClick, modifier = modifier) {
-            Icon(AppIcons.Filter, contentDescription = contentDescription, tint = BrandPrimary)
+        IconButton(onClick = onClick, modifier = modifier.bqtMinTouchTarget()) {
+            Icon(BqtIcons.Filter.line, contentDescription = contentDescription, tint = colors.brand.primary)
         }
     }
+}
+
+@Composable
+fun BqtSheetDragHandle() {
+    Box(
+        modifier = Modifier
+            .padding(vertical = 10.dp)
+            .width(36.dp)
+            .height(4.dp)
+            .clip(BqtTheme.radius.fullShape)
+            .background(BqtTheme.colors.border.dashed),
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BqtModalBottomSheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        shape = BqtTheme.radius.sheetTopShape,
+        containerColor = BqtTheme.colors.surface.surface,
+        scrimColor = BqtTheme.colors.surface.overlayScrim,
+        dragHandle = { BqtSheetDragHandle() },
+        content = content,
+    )
 }
 
 private const val MAX_SHARED_SEARCH_HISTORY = 10
@@ -1101,8 +1194,9 @@ fun <T> SearchableDropdownField(
         }
     }
 
+    val colors = BqtTheme.colors
     Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        BqtTextField(
             value = queryText,
             onValueChange = { incoming ->
                 queryText = incoming
@@ -1111,31 +1205,20 @@ fun <T> SearchableDropdownField(
                 val exactMatch = items.firstOrNull { itemTitle(it).equals(incoming.trim(), ignoreCase = true) }
                 onSelectId(exactMatch?.let(itemId).orEmpty())
             },
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
+            label = label,
+            placeholder = placeholder,
+            showClearIcon = true,
             trailingIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (queryText.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                queryText = ""
-                                isFiltering = true
-                                expanded = true
-                                onSelectId("")
-                            },
-                        ) {
-                            Icon(AppIcons.Close, contentDescription = clearContentDescription)
-                        }
-                    }
-                    IconButton(onClick = {
+                IconButton(
+                    onClick = {
                         isFiltering = false
                         expanded = !expanded
-                    }) {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-                    }
+                    },
+                    modifier = Modifier.bqtMinTouchTarget(),
+                ) {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                 }
             },
-            singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { coords -> fieldWidthPx = coords.size.width }
@@ -1154,8 +1237,9 @@ fun <T> SearchableDropdownField(
                 queryText = items.firstOrNull { itemId(it) == selectedId }?.let(itemTitle).orEmpty()
             },
             properties = PopupProperties(focusable = false),
-            shadowElevation = 6.dp,
+            shadowElevation = BqtTheme.elevation.raised,
             modifier = Modifier
+                .background(colors.surface.surface)
                 .then(
                     if (fieldWidthPx > 0) Modifier.width(with(density) { fieldWidthPx.toDp() }) else Modifier,
                 )
@@ -1165,7 +1249,8 @@ fun <T> SearchableDropdownField(
                 text = {
                     Text(
                         noneLabel,
-                        color = if (selectedId.isBlank()) BrandPrimary else BrandMutedText,
+                        style = BqtTheme.typography.bodyMd,
+                        color = if (selectedId.isBlank()) colors.brand.primary else colors.text.secondary,
                         fontWeight = if (selectedId.isBlank()) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 },
@@ -1181,8 +1266,8 @@ fun <T> SearchableDropdownField(
                     text = {
                         Text(
                             emptyResultLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = BrandMutedText,
+                            style = BqtTheme.typography.bodySm,
+                            color = colors.text.secondary,
                         )
                     },
                     enabled = false,
@@ -1199,16 +1284,17 @@ fun <T> SearchableDropdownField(
                             Column {
                                 Text(
                                     text = title,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isSelected) BrandPrimary else MaterialTheme.colorScheme.onSurface,
+                                    style = BqtTheme.typography.bodyMd,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) colors.brand.primary else colors.text.primary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (subtitle.isNotBlank()) {
                                     Text(
                                         text = subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = BrandMutedText,
+                                        style = BqtTheme.typography.bodySm,
+                                        color = colors.text.secondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1259,38 +1345,29 @@ fun AutocompleteTextField(
         needle.isNotBlank() && cleanSuggestions.any { it.equals(needle, ignoreCase = true) }
     }
 
+    val colors = BqtTheme.colors
     Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
+        BqtTextField(
             value = value,
             onValueChange = { incoming ->
                 onValueChange(incoming)
                 isFiltering = true
                 expanded = true
             },
-            label = { Text(label) },
-            placeholder = { Text(placeholder) },
+            label = label,
+            placeholder = placeholder,
+            showClearIcon = true,
             trailingIcon = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (value.isNotEmpty()) {
-                        IconButton(
-                            onClick = {
-                                onValueChange("")
-                                isFiltering = true
-                                expanded = true
-                            },
-                        ) {
-                            Icon(AppIcons.Close, contentDescription = clearContentDescription)
-                        }
-                    }
-                    IconButton(onClick = {
+                IconButton(
+                    onClick = {
                         isFiltering = false
                         expanded = !expanded
-                    }) {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
-                    }
+                    },
+                    modifier = Modifier.bqtMinTouchTarget(),
+                ) {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                 }
             },
-            singleLine = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .onGloballyPositioned { coords -> fieldWidthPx = coords.size.width }
@@ -1309,8 +1386,9 @@ fun AutocompleteTextField(
                 isFiltering = false
             },
             properties = PopupProperties(focusable = false),
-            shadowElevation = 6.dp,
+            shadowElevation = BqtTheme.elevation.raised,
             modifier = Modifier
+                .background(colors.surface.surface)
                 .then(
                     if (fieldWidthPx > 0) Modifier.width(with(density) { fieldWidthPx.toDp() }) else Modifier,
                 )
@@ -1322,8 +1400,9 @@ fun AutocompleteTextField(
                     text = {
                         Text(
                             text = option,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected) BrandPrimary else MaterialTheme.colorScheme.onSurface,
+                            style = BqtTheme.typography.bodyMd,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (isSelected) colors.brand.primary else colors.text.primary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1340,7 +1419,8 @@ fun AutocompleteTextField(
                     text = {
                         Text(
                             text = "$newItemPrefix: \"$needle\"",
-                            color = BrandPrimary,
+                            style = BqtTheme.typography.bodyMd,
+                            color = colors.brand.primary,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1428,11 +1508,12 @@ fun DateInputField(
         textFieldValue = TextFieldValue(value, TextRange(value.length))
     }
 
-    OutlinedTextField(
+    val colors = BqtTheme.colors
+    BqtTextField(
         value = textFieldValue,
         onValueChange = { incoming ->
             val prevText = textFieldValue.text
-            val formatted = formatDateTypingInput(incoming.text, prevText)
+            val formatted = if (incoming.text.isEmpty()) "" else formatDateTypingInput(incoming.text, prevText)
             val newCursor = when {
                 formatted.length == incoming.text.length -> incoming.selection.start.coerceIn(0, formatted.length)
                 else -> formatted.length
@@ -1440,8 +1521,9 @@ fun DateInputField(
             textFieldValue = TextFieldValue(formatted, TextRange(newCursor))
             onValueChange(formatted)
         },
-        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        label = label,
+        placeholder = placeholder,
+        supportingError = if (isError) "Ngày không hợp lệ ($placeholder)" else null,
         trailingIcon = {
             IconButton(
                 enabled = enabled,
@@ -1449,18 +1531,19 @@ fun DateInputField(
                     focusManager.clearFocus()
                     showCalendarSheet = true
                 },
+                modifier = Modifier.bqtMinTouchTarget(),
             ) {
                 Icon(
-                    AppIcons.Calendar,
+                    BqtIcons.Calendar.line,
                     contentDescription = "Chọn ngày trên lịch",
-                    tint = if (enabled) BrandPrimary else BrandMutedText,
+                    tint = if (enabled) colors.brand.primary else colors.text.disabled,
                 )
             }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         singleLine = true,
         enabled = enabled,
-        isError = isError,
+        tabularText = true,
         modifier = modifier,
     )
 
@@ -1475,10 +1558,9 @@ fun DateInputField(
         }
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
 
-        ModalBottomSheet(
+        BqtModalBottomSheet(
             onDismissRequest = { showCalendarSheet = false },
             sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
         ) {
             Column(
                 modifier = Modifier
@@ -1495,9 +1577,8 @@ fun DateInputField(
                 ) {
                     Text(
                         text = sheetTitle.ifBlank { "Chọn ngày" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = BrandPrimary,
+                        style = BqtTheme.typography.headingSection,
+                        color = colors.text.primary,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1512,10 +1593,10 @@ fun DateInputField(
                             datePickerState.displayedMonthMillis = todayMillis
                         },
                     ) {
-                        Text("Hôm nay")
+                        Text("Hôm nay", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
                     }
-                    IconButton(onClick = { showCalendarSheet = false }) {
-                        Icon(AppIcons.Close, contentDescription = "Đóng lịch")
+                    IconButton(onClick = { showCalendarSheet = false }, modifier = Modifier.bqtMinTouchTarget()) {
+                        Icon(BqtIcons.Close.line, contentDescription = "Đóng lịch", tint = colors.text.primary)
                     }
                 }
 
@@ -1523,7 +1604,7 @@ fun DateInputField(
                     state = datePickerState,
                     title = null,
                     showModeToggle = false,
-                    colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = DatePickerDefaults.colors(containerColor = colors.surface.surface),
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -1531,16 +1612,16 @@ fun DateInputField(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    OutlinedButton(
+                    BqtSecondaryButton(
+                        text = "Hủy",
                         onClick = { showCalendarSheet = false },
+                        fullWidth = true,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Hủy")
-                    }
-                    Button(
+                    )
+                    BqtPrimaryButton(
+                        text = "Chọn ngày",
                         onClick = {
                             val millis = datePickerState.selectedDateMillis
                             if (millis != null) {
@@ -1552,11 +1633,9 @@ fun DateInputField(
                             }
                             showCalendarSheet = false
                         },
+                        fullWidth = true,
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text("Chọn ngày")
-                    }
+                    )
                 }
             }
         }

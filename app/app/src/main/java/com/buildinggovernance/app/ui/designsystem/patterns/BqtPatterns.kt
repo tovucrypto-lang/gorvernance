@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.buildinggovernance.app.ui.components.AppIcons
 import com.buildinggovernance.app.ui.designsystem.components.BqtButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtButtonVariant
 import com.buildinggovernance.app.ui.designsystem.components.BqtCard
@@ -46,6 +45,7 @@ import com.buildinggovernance.app.ui.designsystem.components.BqtStatusPill
 import com.buildinggovernance.app.ui.designsystem.components.BqtSubtleBox
 import com.buildinggovernance.app.ui.designsystem.components.BqtTone
 import com.buildinggovernance.app.ui.designsystem.components.statusColor
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
 import com.buildinggovernance.app.ui.designsystem.tokens.tabular
@@ -151,7 +151,7 @@ fun BqtHeroKpiPattern(
                             Text(
                                 text = metric.value,
                                 style = BqtTheme.typography.titleCard.tabular(),
-                                color = if (metric.tone == BqtTone.Neutral) colors.text.primary else metric.tone.statusColor().solid,
+                                color = if (metric.tone == BqtTone.Neutral) colors.text.primary else metric.tone.statusColor().onSubtle,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -258,7 +258,7 @@ fun BqtApprovalDecisionPattern(
                 style = BqtTheme.typography.bodySm.tabular(),
                 color = colors.text.secondary,
             )
-            BqtStatusPill(text = statusLabel, tone = statusTone, showDot = true)
+            BqtStatusPill(text = statusLabel, tone = statusTone)
         }
 
         Text(
@@ -384,7 +384,7 @@ fun BqtBottomSheetFormPattern(
                     modifier = Modifier.bqtMinTouchTarget(),
                 ) {
                     Icon(
-                        imageVector = AppIcons.Close,
+                        imageVector = BqtIcons.Close.line,
                         contentDescription = "Đóng",
                         tint = colors.text.secondary,
                     )

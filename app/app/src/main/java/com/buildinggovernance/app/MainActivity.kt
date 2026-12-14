@@ -12,17 +12,20 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.buildinggovernance.app.ui.*
-import com.buildinggovernance.app.ui.components.AppIcons
 import com.buildinggovernance.app.ui.components.AppToastOverlay
 import com.buildinggovernance.app.ui.components.ErrorBanner
 import com.buildinggovernance.app.ui.components.LocalTestModeBanner
+import com.buildinggovernance.app.ui.designsystem.components.BqtFloatingBottomNavBar
+import com.buildinggovernance.app.ui.designsystem.components.BqtNavDestination
+import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
+import com.buildinggovernance.app.ui.designsystem.style.BqtDesignSystemTheme
+import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.screens.*
-import com.buildinggovernance.app.ui.theme.BuildingGovernanceTheme
 
 class MainActivity : ComponentActivity() {
     private val viewModel by viewModels<AppViewModel>()
@@ -30,7 +33,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            BuildingGovernanceTheme {
+            BqtDesignSystemTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
                 BuildingGovernanceRoot(uiState = uiState, viewModel = viewModel)
             }
@@ -40,7 +43,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BuildingGovernanceRoot(uiState: AppUiState, viewModel: AppViewModel) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(modifier = Modifier.fillMaxSize(), color = BqtTheme.colors.surface.canvas) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (BuildConfig.ALLOW_LOCAL_TEST && uiState.session != null) {
                 LocalTestModeBanner(isSandbox = uiState.isInAppSandbox)
@@ -50,20 +53,32 @@ private fun BuildingGovernanceRoot(uiState: AppUiState, viewModel: AppViewModel)
                     uiState.session == null -> LoginScreen(viewModel)
                     uiState.loadingProfile && uiState.me == null -> {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                            CircularProgressIndicator(color = BqtTheme.colors.brand.primary)
                         }
                     }
                     uiState.profileError != null && uiState.me == null -> {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            modifier = Modifier.fillMaxSize().padding(BqtTheme.spacing.space6),
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            Text("Không thể kết nối Workspace", style = MaterialTheme.typography.headlineSmall)
-                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Không thể kết nối Workspace",
+                                style = BqtTheme.typography.headingPage,
+                                color = BqtTheme.colors.text.primary,
+                            )
+                            Spacer(Modifier.height(BqtTheme.spacing.space2))
                             ErrorBanner(uiState.profileError)
-                            Spacer(Modifier.height(12.dp))
-                            Button(onClick = { viewModel.loadProfile() }) { Text("Thử lại") }
-                            TextButton(onClick = { viewModel.signOut() }) { Text("Đăng xuất") }
+                            Spacer(Modifier.height(BqtTheme.spacing.space4))
+                            BqtPrimaryButton(
+                                text = "Thử lại",
+                                onClick = { viewModel.loadProfile() },
+                            )
+                            Spacer(Modifier.height(BqtTheme.spacing.space2))
+                            BqtSecondaryButton(
+                                text = "Đăng xuất",
+                                onClick = { viewModel.signOut() },
+                                fullWidth = true,
+                            )
                         }
                     }
                     uiState.activeWorkspace == null -> JoinWorkspaceScreen(uiState, viewModel)
@@ -271,48 +286,33 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
         OverlayDestination.None -> Unit
     }
 
+    val destinations = buildList {
+        add(BqtNavDestination(MainTab.Home.name, "Trang chính", BqtIcons.Home))
+        add(BqtNavDestination(MainTab.Building.name, "Tòa nhà", BqtIcons.Building))
+        add(BqtNavDestination(MainTab.Operations.name, "Quản trị", BqtIcons.Operations))
+        add(BqtNavDestination(MainTab.Finance.name, "Tài chính", BqtIcons.Finance))
+        if (showAdminTab) {
+            add(BqtNavDestination(MainTab.Admin.name, "Admin", BqtIcons.AdminShield))
+        }
+    }
+    val selectedTab = if (!showAdminTab && uiState.currentTab == MainTab.Admin) MainTab.Home else uiState.currentTab
+
     Scaffold(
+        containerColor = BqtTheme.colors.surface.canvas,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        // Tạm thời ẩn FAB button theo bố cục Trang chính mới
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = uiState.currentTab == MainTab.Home,
-                    onClick = { viewModel.selectTab(MainTab.Home) },
-                    icon = { Icon(AppIcons.Home, contentDescription = "Trang chính") },
-                    label = { Text("Trang chính", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                )
-                NavigationBarItem(
-                    selected = uiState.currentTab == MainTab.Building,
-                    onClick = { viewModel.selectTab(MainTab.Building) },
-                    icon = { Icon(AppIcons.Building, contentDescription = "Tòa nhà") },
-                    label = { Text("Tòa nhà", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                )
-                NavigationBarItem(
-                    selected = uiState.currentTab == MainTab.Operations,
-                    onClick = { viewModel.selectTab(MainTab.Operations) },
-                    icon = { Icon(AppIcons.Operations, contentDescription = "Quản trị") },
-                    label = { Text("Quản trị", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                )
-                NavigationBarItem(
-                    selected = uiState.currentTab == MainTab.Finance,
-                    onClick = { viewModel.selectTab(MainTab.Finance) },
-                    icon = { Icon(AppIcons.Finance, contentDescription = "Tài chính") },
-                    label = { Text("Tài chính", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                )
-                if (showAdminTab) {
-                    NavigationBarItem(
-                        selected = uiState.currentTab == MainTab.Admin,
-                        onClick = { viewModel.selectTab(MainTab.Admin) },
-                        icon = { Icon(AppIcons.Admin, contentDescription = "Admin") },
-                        label = { Text("Admin", fontSize = 11.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    )
-                }
-            }
+            BqtFloatingBottomNavBar(
+                destinations = destinations,
+                selectedId = selectedTab.name,
+                onSelect = { id ->
+                    val target = MainTab.entries.firstOrNull { it.name == id } ?: MainTab.Home
+                    viewModel.selectTab(target)
+                },
+            )
         },
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
-            when (uiState.currentTab) {
+            when (selectedTab) {
                 MainTab.Home -> HomeScreen(uiState, viewModel)
                 MainTab.Building -> BuildingScreen(uiState, viewModel)
                 MainTab.Finance -> FinanceScreen(uiState, viewModel)

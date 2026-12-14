@@ -8,11 +8,13 @@ data class BqtBrandColors(
     val primary: Color,
     val primaryHover: Color,
     val primarySubtle: Color,
+    val onPrimary: Color,
 )
 
 @Immutable
 data class BqtActionColors(
     val primaryBg: Color,
+    val primaryGradientRight: Color,
     val primaryPressed: Color,
     val secondaryBg: Color,
     val disabledBg: Color,
@@ -49,6 +51,8 @@ data class BqtStatusColor(
     val solid: Color,
     val subtle: Color,
     val border: Color,
+    val onSubtle: Color = solid,
+    val onSolid: Color = Color(0xFFFFFFFF),
 )
 
 @Immutable
@@ -83,14 +87,16 @@ data class BqtColorTokens(
 
 val LightBqtColors = BqtColorTokens(
     brand = BqtBrandColors(
-        primary = Color(0xFF0F4C81),
-        primaryHover = Color(0xFF0B3961),
-        primarySubtle = Color(0xFFEBF3FA),
+        primary = Color(0xFF076AF5),
+        primaryHover = Color(0xFF0556CE),
+        primarySubtle = Color(0xFFE8F1FF),
+        onPrimary = Color(0xFFFFFFFF),
     ),
     action = BqtActionColors(
-        primaryBg = Color(0xFF111827),
-        primaryPressed = Color(0xFF1F2937),
-        secondaryBg = Color(0xFFF3F4F6),
+        primaryBg = Color(0xFF076AF5),
+        primaryGradientRight = Color(0xFF2882FE),
+        primaryPressed = Color(0xFF0556CE),
+        secondaryBg = Color.Transparent,
         disabledBg = Color(0xFFE5E7EB),
     ),
     surface = BqtSurfaceColors(
@@ -103,7 +109,7 @@ val LightBqtColors = BqtColorTokens(
     border = BqtBorderColors(
         default = Color(0xFFE5E7EB),
         strong = Color(0xFFD1D5DB),
-        focus = Color(0xFF0F4C81),
+        focus = Color(0xFF076AF5),
         dashed = Color(0xFFCBD5E1),
     ),
     text = BqtTextColors(
@@ -120,14 +126,18 @@ val LightBqtColors = BqtColorTokens(
             border = Color(0xFFBBF7D0),
         ),
         warning = BqtStatusColor(
-            solid = Color(0xFFB45309),
-            subtle = Color(0xFFFEF3C7),
-            border = Color(0xFFFDE68A),
+            solid = Color(0xFFF2C354),
+            subtle = Color(0xFFFEF6DC),
+            border = Color(0xFFF2C354),
+            onSubtle = Color(0xFF7A5300),
+            onSolid = Color(0xFF111827),
         ),
         danger = BqtStatusColor(
-            solid = Color(0xFFB91C1C),
-            subtle = Color(0xFFFEE2E2),
-            border = Color(0xFFFECACA),
+            solid = Color(0xFFF22A22),
+            subtle = Color(0xFFFFEAE9),
+            border = Color(0xFFFCACA9),
+            onSubtle = Color(0xFFC91D16),
+            onSolid = Color(0xFFFFFFFF),
         ),
         info = BqtStatusColor(
             solid = Color(0xFF1D4ED8),
@@ -146,9 +156,9 @@ val LightBqtColors = BqtColorTokens(
         ),
     ),
     chart = BqtChartColors(
-        fundPrimary = Color(0xFF0F4C81),
+        fundPrimary = Color(0xFF076AF5),
         income = Color(0xFF16A34A),
-        expense = Color(0xFFEA580C),
+        expense = Color(0xFFF37021),
         track = Color(0xFFE5E7EB),
     ),
     isDark = false,
@@ -159,14 +169,16 @@ val LightBqtColors = BqtColorTokens(
  */
 val DarkBqtColors = BqtColorTokens(
     brand = BqtBrandColors(
-        primary = Color(0xFF60A5FA),
-        primaryHover = Color(0xFF93C5FD),
-        primarySubtle = Color(0xFF172554),
+        primary = Color(0xFF3B8CFE),
+        primaryHover = Color(0xFF60A5FA),
+        primarySubtle = Color(0xFF0C254B),
+        onPrimary = Color(0xFFFFFFFF),
     ),
     action = BqtActionColors(
-        primaryBg = Color(0xFFF9FAFB),
-        primaryPressed = Color(0xFFE5E7EB),
-        secondaryBg = Color(0xFF1F2937),
+        primaryBg = Color(0xFF1472F5),
+        primaryGradientRight = Color(0xFF3B8CFE),
+        primaryPressed = Color(0xFF0B5CD6),
+        secondaryBg = Color.Transparent,
         disabledBg = Color(0xFF374151),
     ),
     surface = BqtSurfaceColors(
@@ -179,7 +191,7 @@ val DarkBqtColors = BqtColorTokens(
     border = BqtBorderColors(
         default = Color(0xFF1F2937),
         strong = Color(0xFF374151),
-        focus = Color(0xFF60A5FA),
+        focus = Color(0xFF3B8CFE),
         dashed = Color(0xFF475569),
     ),
     text = BqtTextColors(
@@ -196,35 +208,42 @@ val DarkBqtColors = BqtColorTokens(
             border = Color(0xFF166534),
         ),
         warning = BqtStatusColor(
-            solid = Color(0xFFFBBF24),
-            subtle = Color(0xFF451A03),
-            border = Color(0xFF92400E),
+            solid = Color(0xFFF2C354),
+            subtle = Color(0xFF332607),
+            border = Color(0xFF9E771B),
+            onSubtle = Color(0xFFF2C354),
+            onSolid = Color(0xFF111827),
         ),
         danger = BqtStatusColor(
-            solid = Color(0xFFF87171),
-            subtle = Color(0xFF450A0A),
-            border = Color(0xFF991B1B),
+            solid = Color(0xFFF22A22),
+            subtle = Color(0xFF380D0B),
+            border = Color(0xFF9E211C),
+            onSubtle = Color(0xFFFF5B54),
+            onSolid = Color(0xFFFFFFFF),
         ),
         info = BqtStatusColor(
             solid = Color(0xFF60A5FA),
             subtle = Color(0xFF172554),
             border = Color(0xFF1E40AF),
+            onSolid = Color(0xFF111827),
         ),
         governance = BqtStatusColor(
             solid = Color(0xFFA78BFA),
             subtle = Color(0xFF2E1065),
             border = Color(0xFF5B21B6),
+            onSolid = Color(0xFF111827),
         ),
         neutral = BqtStatusColor(
             solid = Color(0xFFD1D5DB),
             subtle = Color(0xFF1F2937),
             border = Color(0xFF374151),
+            onSolid = Color(0xFF111827),
         ),
     ),
     chart = BqtChartColors(
-        fundPrimary = Color(0xFF60A5FA),
+        fundPrimary = Color(0xFF3B8CFE),
         income = Color(0xFF4ADE80),
-        expense = Color(0xFFFB923C),
+        expense = Color(0xFFF37021),
         track = Color(0xFF1F2937),
     ),
     isDark = true,

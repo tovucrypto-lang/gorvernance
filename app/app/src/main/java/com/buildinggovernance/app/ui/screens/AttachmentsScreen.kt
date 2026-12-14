@@ -18,8 +18,15 @@ import com.buildinggovernance.app.model.AttachmentItem
 import com.buildinggovernance.app.ui.AppUiState
 import com.buildinggovernance.app.ui.AppViewModel
 import com.buildinggovernance.app.ui.components.*
-import com.buildinggovernance.app.ui.theme.BrandError
-import com.buildinggovernance.app.ui.theme.BrandMutedText
+import com.buildinggovernance.app.ui.designsystem.components.BqtCard
+import com.buildinggovernance.app.ui.designsystem.components.BqtDashedZone
+import com.buildinggovernance.app.ui.designsystem.components.BqtProgressBar
+import com.buildinggovernance.app.ui.designsystem.components.BqtSmallActionButton
+import com.buildinggovernance.app.ui.designsystem.components.BqtTone
+import com.buildinggovernance.app.ui.designsystem.components.BqtTopOverlayBar
+import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
+import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
+import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,56 +122,88 @@ fun AttachmentsScreen(
         }
     }
 
+    val colors = BqtTheme.colors
     Column(Modifier.fillMaxSize()) {
-        TopOverlayBar(relatedEntityLabel?.let { "Tệp · $it" } ?: "Tài liệu & Tệp dùng chung", onBack)
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        BqtTopOverlayBar(
+            title = relatedEntityLabel?.let { "Tệp · $it" } ?: "Tài liệu & Tệp dùng chung",
+            onBack = onBack,
+        )
+        if (loading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = colors.brand.primary,
+                trackColor = colors.chart.track,
+            )
+        }
 
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(BqtTheme.spacing.space4),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+        ) {
             Text(
                 "Tệp được lưu riêng tư trên Cloudflare R2 và kiểm tra quyền qua backend Worker (tối đa 10 MB; hỗ trợ JPEG, PNG, WebP, PDF).",
-                style = MaterialTheme.typography.bodySmall,
-                color = BrandMutedText,
+                style = BqtTheme.typography.bodySm,
+                color = colors.text.secondary,
             )
             ErrorBanner(error) { error = null }
             InfoBanner(info) { info = null }
 
             if (canCreate) {
-                Button(
-                    enabled = !uploading && downloadId == null,
-                    onClick = { uploadPicker.launch(supportedAttachmentTypes.toTypedArray()) },
-                ) { Text(if (uploading) "Đang tải lên…" else "+ Chọn ảnh hoặc PDF") }
+                BqtDashedZone(
+                    title = if (uploading) "Đang tải tệp lên (${(uploadProgress * 100).toInt()}%)..." else "Tải lên chứng từ / Tài liệu",
+                    subtitle = "Hỗ trợ JPG, PNG, WebP, PDF (tối đa 10 MB)",
+                    onClick = if (!uploading && downloadId == null) {
+                        { uploadPicker.launch(supportedAttachmentTypes.toTypedArray()) }
+                    } else null,
+                )
             }
             if (uploading) {
-                LinearProgressIndicator(progress = { uploadProgress }, modifier = Modifier.fillMaxWidth())
-                Text("Đang tải lên ${(uploadProgress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
+                BqtProgressBar(
+                    progress = uploadProgress,
+                    tone = BqtTone.Brand,
+                    labelLeft = "Đang tải tệp lên",
+                    labelRight = "${(uploadProgress * 100).toInt()}%",
+                )
             }
 
             if (!loading && attachments.isEmpty()) {
                 EmptyStateCard("Chưa có tệp đính kèm", "Chọn ảnh hoặc PDF để tải lên và chia sẻ với các thành viên có quyền.")
             } else {
                 attachments.forEach { item ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(item.fileName, style = MaterialTheme.typography.titleMedium)
-                            Text("${item.contentType} · ${formatBytes(item.sizeBytes)} · ${formatDateTime(item.createdAt)}", style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(
+                    BqtCard {
+                        Text(item.fileName, style = BqtTheme.typography.titleGroup, color = colors.text.primary)
+                        Text(
+                            "${item.contentType} · ${formatBytes(item.sizeBytes)} · ${formatDateTime(item.createdAt)}",
+                            style = BqtTheme.typography.bodySm.tabular(),
+                            color = colors.text.secondary,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
+                            BqtSmallActionButton(
+                                text = if (downloadId == item.id) "Đang tải…" else "Tải xuống",
+                                leadingIcon = AppIcons.Export,
+                                enabled = downloadId == null && !uploading,
+                                onClick = {
+                                    pendingDownload = item
+                                    downloadPicker.launch(item.fileName.ifBlank { "attachment" })
+                                },
+                            )
+                            if (canDelete) {
+                                BqtSmallActionButton(
+                                    text = "Xóa",
+                                    leadingIcon = BqtIcons.Delete.line,
+                                    tone = BqtTone.Danger,
                                     enabled = downloadId == null && !uploading,
-                                    onClick = {
-                                        pendingDownload = item
-                                        downloadPicker.launch(item.fileName.ifBlank { "attachment" })
-                                    },
-                                ) { Text(if (downloadId == item.id) "Đang tải…" else "Tải xuống") }
-                                if (canDelete) {
-                                    TextButton(enabled = downloadId == null && !uploading, onClick = { deleteTarget = item }) {
-                                        Text("Xóa", color = BrandError)
-                                    }
-                                }
+                                    onClick = { deleteTarget = item },
+                                )
                             }
-                            if (downloadId == item.id) {
-                                LinearProgressIndicator(progress = { downloadProgress }, modifier = Modifier.fillMaxWidth())
-                                Text("Đang tải xuống ${(downloadProgress * 100).toInt()}%", style = MaterialTheme.typography.bodySmall)
-                            }
+                        }
+                        if (downloadId == item.id) {
+                            BqtProgressBar(
+                                progress = downloadProgress,
+                                tone = BqtTone.Brand,
+                                labelLeft = "Đang tải xuống",
+                                labelRight = "${(downloadProgress * 100).toInt()}%",
+                            )
                         }
                     }
                 }

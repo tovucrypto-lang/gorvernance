@@ -1,6 +1,7 @@
 package com.buildinggovernance.app.ui.designsystem.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,19 +20,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 
 enum class BqtButtonVariant {
-    /** High-contrast `#111827` primary decision CTA (Phê duyệt, Tạo biểu quyết, Lưu). */
-    PrimaryDark,
-    /** Trust Blue `#0F4C81` brand CTA. */
-    BrandBlue,
-    /** Neutral secondary action (`#F3F4F6` surface, `#111827` ink). */
+    /** Vivid Electric Blue `#076AF5` primary CTA (Phê duyệt, Tạo biểu quyết, Lưu). */
+    Primary,
+    /** Primary-blue stroke outlined secondary CTA (`1.5dp #076AF5` border, `#076AF5` ink). */
     Secondary,
+    /** Subtle brand-tinted CTA (`#E8F1FF` surface, `#076AF5` ink). */
+    SubtleTonal,
     /** Solid red destructive CTA (Từ chối, Xóa). */
     Destructive,
     /** Tonal danger CTA (`#FEE2E2` surface, `#B91C1C` text). */
@@ -43,7 +46,7 @@ fun BqtButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    variant: BqtButtonVariant = BqtButtonVariant.PrimaryDark,
+    variant: BqtButtonVariant = BqtButtonVariant.Primary,
     enabled: Boolean = true,
     loading: Boolean = false,
     leadingIcon: ImageVector? = null,
@@ -54,12 +57,51 @@ fun BqtButton(
     val spacing = BqtTheme.spacing
     val typography = BqtTheme.typography
 
-    val (container, content, border) = when (variant) {
-        BqtButtonVariant.PrimaryDark -> Triple(colors.action.primaryBg, colors.text.inverse, null)
-        BqtButtonVariant.BrandBlue -> Triple(colors.brand.primary, colors.text.inverse, null)
-        BqtButtonVariant.Secondary -> Triple(colors.action.secondaryBg, colors.text.primary, BorderStroke(BqtTheme.strokes.card, colors.border.default))
-        BqtButtonVariant.Destructive -> Triple(colors.status.danger.solid, colors.text.inverse, null)
-        BqtButtonVariant.DangerTonal -> Triple(colors.status.danger.subtle, colors.status.danger.solid, BorderStroke(BqtTheme.strokes.card, colors.status.danger.border))
+    val isInteractive = enabled && !loading
+    val (leftBg, rightBg, content, border) = when (variant) {
+        BqtButtonVariant.Primary -> ButtonStyleSpec(
+            leftBg = colors.action.primaryBg,
+            rightBg = colors.action.primaryGradientRight,
+            content = colors.brand.onPrimary,
+            border = null,
+        )
+        BqtButtonVariant.Secondary -> ButtonStyleSpec(
+            leftBg = Color.Transparent,
+            rightBg = Color.Transparent,
+            content = colors.brand.primary,
+            border = BorderStroke(BqtTheme.strokes.focus, colors.brand.primary),
+        )
+        BqtButtonVariant.SubtleTonal -> ButtonStyleSpec(
+            leftBg = colors.brand.primarySubtle,
+            rightBg = lerp(colors.brand.primarySubtle, colors.surface.surface, 0.35f),
+            content = colors.brand.primary,
+            border = null,
+        )
+        BqtButtonVariant.Destructive -> ButtonStyleSpec(
+            leftBg = colors.status.danger.solid,
+            rightBg = lerp(colors.status.danger.solid, Color.White, 0.16f),
+            content = colors.status.danger.onSolid,
+            border = null,
+        )
+        BqtButtonVariant.DangerTonal -> ButtonStyleSpec(
+            leftBg = colors.status.danger.subtle,
+            rightBg = lerp(colors.status.danger.subtle, colors.surface.surface, 0.4f),
+            content = colors.status.danger.onSubtle,
+            border = BorderStroke(BqtTheme.strokes.card, colors.status.danger.border),
+        )
+    }
+
+    val disabledBg = if (variant == BqtButtonVariant.Secondary) Color.Transparent else colors.action.disabledBg
+    val effectiveBorder = if (border != null && !isInteractive) {
+        BorderStroke(border.width, colors.border.default)
+    } else {
+        border
+    }
+
+    val gradientModifier = if (isInteractive && leftBg != Color.Transparent) {
+        Modifier.background(Brush.horizontalGradient(colors = listOf(leftBg, rightBg)))
+    } else {
+        Modifier
     }
 
     val sizedModifier = (if (fullWidth) modifier.fillMaxWidth() else modifier)
@@ -67,41 +109,57 @@ fun BqtButton(
 
     Button(
         onClick = onClick,
-        enabled = enabled && !loading,
-        shape = BqtTheme.radius.mdShape,
-        border = border,
-        contentPadding = PaddingValues(horizontal = spacing.space4, vertical = spacing.space3),
+        enabled = isInteractive,
+        shape = BqtTheme.radius.fullShape,
+        border = effectiveBorder,
+        contentPadding = PaddingValues(0.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = container,
+            containerColor = if (variant == BqtButtonVariant.Secondary) Color.Transparent else leftBg,
             contentColor = content,
-            disabledContainerColor = colors.action.disabledBg,
+            disabledContainerColor = disabledBg,
             disabledContentColor = colors.text.disabled,
         ),
         modifier = sizedModifier,
     ) {
-        if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
-                strokeWidth = 2.dp,
-                color = content,
+        Row(
+            modifier = (if (fullWidth) Modifier.fillMaxWidth() else Modifier)
+                .defaultMinSize(minHeight = sizes.ctaHeight)
+                .then(gradientModifier)
+                .padding(horizontal = spacing.space5, vertical = spacing.space3),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = content,
+                )
+                Spacer(Modifier.width(spacing.space2))
+            } else if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(spacing.space2))
+            }
+            Text(
+                text = text,
+                style = typography.labelBtn,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(spacing.space2))
-        } else if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(spacing.space2))
         }
-        Text(
-            text = text,
-            style = typography.labelBtn,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
+
+private data class ButtonStyleSpec(
+    val leftBg: Color,
+    val rightBg: Color,
+    val content: Color,
+    val border: BorderStroke?,
+)
 
 @Composable
 fun BqtPrimaryButton(
@@ -116,7 +174,7 @@ fun BqtPrimaryButton(
     text = text,
     onClick = onClick,
     modifier = modifier,
-    variant = BqtButtonVariant.PrimaryDark,
+    variant = BqtButtonVariant.Primary,
     enabled = enabled,
     loading = loading,
     leadingIcon = leadingIcon,
@@ -143,7 +201,7 @@ fun BqtSecondaryButton(
 )
 
 /**
- * Compact card/inline action button (`radius-sm = 8dp`) for downloading PDFs, viewing attachments, etc.
+ * Compact card/inline action button (`radius-full` pill with semantic/brand stroke) for downloading PDFs, viewing attachments, etc.
  */
 @Composable
 fun BqtSmallActionButton(
@@ -155,15 +213,20 @@ fun BqtSmallActionButton(
     enabled: Boolean = true,
 ) {
     val palette = tone.statusColor()
+    val strokeColor = when {
+        !enabled -> BqtTheme.colors.border.default
+        tone == BqtTone.Brand -> palette.solid
+        else -> palette.border
+    }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = BqtTheme.radius.smShape,
-        border = BorderStroke(BqtTheme.strokes.card, palette.border),
+        shape = BqtTheme.radius.fullShape,
+        border = BorderStroke(BqtTheme.strokes.card, strokeColor),
         contentPadding = PaddingValues(horizontal = BqtTheme.spacing.space3, vertical = BqtTheme.spacing.space2),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = BqtTheme.colors.surface.surface,
-            contentColor = palette.solid,
+            containerColor = Color.Transparent,
+            contentColor = palette.onSubtle,
             disabledContentColor = BqtTheme.colors.text.disabled,
         ),
         modifier = modifier.defaultMinSize(minHeight = BqtTheme.sizes.smallBtnHeight),

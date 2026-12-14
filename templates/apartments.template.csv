@@ -1,0 +1,5 @@
+﻿tower_code,floor_number,apartment_number,apartment_code,status,contact_name,contact_phone,contact_email,contact_notes,tenant_name,tenant_phone,tenant_email,handover_date,apartment_type_override,bathroom_count_override,area_sqm_override,notes
+A,2,1,201-A,not_handed_over,,,,,,,,,,,,Ví dụ căn chưa bàn giao
+A,2,2,202-A,vacant,Nguyễn Văn Mẫu,0901000202,,"Chủ hộ đã nhận bàn giao, nhà đang trống",,,,2026-01-15,,,,
+A,2,3,203-A,owner_occupied,Trần Thị B,0902000203,tranb@example.com,Chủ hộ đang ở,,,,2026-01-20,,,,
+A,2,4,204-A,rented,Lê Văn C,0903000204,,Chủ nhà cho thuê,Phạm Thị D,0904000204,,2026-02-01,,,,

@@ -1,0 +1,1976 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BQT Design System Showcase — Quản trị Chung cư</title>
+  <style>
+    :root {
+      /* === Brand & Action Tokens (LightBqtColors) === */
+      --brand-primary: #076AF5;
+      --brand-primary-hover: #0556CE;
+      --brand-primary-subtle: #E8F1FF;
+
+      --action-primary-bg: #076AF5;
+      --action-primary-gradient-right: #2882FE;
+      --action-primary-pressed: #0556CE;
+      --action-secondary-bg: transparent;
+      --action-disabled-bg: #E5E7EB;
+
+      /* === Surface, Border & Text === */
+      --bg-canvas: #F6F7F9;
+      --bg-surface: #FFFFFF;
+      --bg-surface-subtle: #F9FAFB;
+      --bg-segmented: #EBEEF2;
+      --overlay-scrim: rgba(17, 24, 39, 0.55);
+
+      --border-default: #E5E7EB;
+      --border-strong: #D1D5DB;
+      --border-focus: #076AF5;
+      --border-dashed: #CBD5E1;
+
+      --text-primary: #111827;
+      --text-secondary: #4B5563;
+      --text-tertiary: #6B7280;
+      --text-disabled: #9CA3AF;
+      --text-inverse: #FFFFFF;
+
+      /* === Status Tokens === */
+      --status-success-solid: #15803D;
+      --status-success-subtle: #DCFCE7;
+      --status-success-border: #BBF7D0;
+
+      --status-warning-solid: #F2C354;
+      --status-warning-subtle: #FEF6DC;
+      --status-warning-border: #F2C354;
+      --status-warning-on-subtle: #7A5300;
+      --status-warning-on-solid: #111827;
+
+      --status-danger-solid: #F22A22;
+      --status-danger-subtle: #FFEAE9;
+      --status-danger-border: #FCACA9;
+      --status-danger-on-subtle: #C91D16;
+      --status-danger-on-solid: #FFFFFF;
+
+      --status-info-solid: #1D4ED8;
+      --status-info-subtle: #DBEAFE;
+      --status-info-border: #BFDBFE;
+
+      --status-governance-solid: #6D28D9;
+      --status-governance-subtle: #EDE9FE;
+      --status-governance-border: #DDD6FE;
+
+      --status-neutral-solid: #4B5563;
+      --status-neutral-subtle: #F3F4F6;
+      --status-neutral-border: #E5E7EB;
+
+      /* === Chart Tokens === */
+      --chart-fund-primary: #076AF5;
+      --chart-income: #16A34A;
+      --chart-expense: #F37021;
+      --chart-track: #E5E7EB;
+
+      /* === Scale Tokens === */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-xl: 20px;
+      --radius-full: 9999px;
+
+      --shadow-card: 0 2px 8px rgba(17, 24, 39, 0.04);
+      --shadow-raised: 0 4px 14px rgba(17, 24, 39, 0.08);
+      --shadow-floating: 0 8px 24px rgba(17, 24, 39, 0.12);
+      --shadow-sheet: 0 -8px 32px rgba(17, 24, 39, 0.16);
+
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --brand-primary: #3B8CFE;
+      --brand-primary-hover: #60A5FA;
+      --brand-primary-subtle: #0C254B;
+
+      --action-primary-bg: #1472F5;
+      --action-primary-gradient-right: #3B8CFE;
+      --action-primary-pressed: #0B5CD6;
+      --action-secondary-bg: transparent;
+      --action-disabled-bg: #374151;
+
+      --bg-canvas: #0B1120;
+      --bg-surface: #111827;
+      --bg-surface-subtle: #1E293B;
+      --bg-segmented: #1F2937;
+      --overlay-scrim: rgba(0, 0, 0, 0.70);
+
+      --border-default: #1F2937;
+      --border-strong: #374151;
+      --border-focus: #3B8CFE;
+      --border-dashed: #475569;
+
+      --text-primary: #F9FAFB;
+      --text-secondary: #D1D5DB;
+      --text-tertiary: #9CA3AF;
+      --text-disabled: #6B7280;
+      --text-inverse: #111827;
+
+      --status-success-solid: #4ADE80;
+      --status-success-subtle: #052E16;
+      --status-success-border: #166534;
+
+      --status-warning-solid: #F2C354;
+      --status-warning-subtle: #332607;
+      --status-warning-border: #9E771B;
+      --status-warning-on-subtle: #F2C354;
+      --status-warning-on-solid: #111827;
+
+      --status-danger-solid: #F22A22;
+      --status-danger-subtle: #380D0B;
+      --status-danger-border: #9E211C;
+      --status-danger-on-subtle: #FF5B54;
+      --status-danger-on-solid: #FFFFFF;
+
+      --status-info-solid: #60A5FA;
+      --status-info-subtle: #172554;
+      --status-info-border: #1E40AF;
+
+      --status-governance-solid: #A78BFA;
+      --status-governance-subtle: #2E1065;
+      --status-governance-border: #5B21B6;
+
+      --status-neutral-solid: #D1D5DB;
+      --status-neutral-subtle: #1F2937;
+      --status-neutral-border: #374151;
+
+      --chart-fund-primary: #3B8CFE;
+      --chart-income: #4ADE80;
+      --chart-expense: #F37021;
+      --chart-track: #1F2937;
+
+      --shadow-card: 0 2px 10px rgba(0, 0, 0, 0.35);
+      --shadow-raised: 0 4px 14px rgba(0, 0, 0, 0.40);
+      --shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.45);
+      --shadow-sheet: 0 -8px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-size: 15px;
+      line-height: 22px;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .tabular { font-variant-numeric: tabular-nums lining-nums; }
+    code {
+      font-family: 'SFMono-Regular', Menlo, Consolas, monospace;
+      font-size: 12px;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-default);
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+      color: var(--brand-primary);
+    }
+
+    /* === Sticky Showcase Header === */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-default);
+      box-shadow: var(--shadow-card);
+    }
+    .topbar-inner {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-mark {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--brand-primary);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    [data-theme="dark"] .brand-mark { color: #FFFFFF; }
+    .brand-title h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand-title p { font-size: 12px; color: var(--text-tertiary); }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .nav-link {
+      text-decoration: none;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: var(--radius-full);
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+    }
+    .nav-link:hover {
+      background: var(--brand-primary-subtle);
+      color: var(--brand-primary);
+    }
+
+    .topbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* === Main Container === */
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 28px 20px 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 40px;
+    }
+
+    .hero-banner {
+      background: linear-gradient(135deg, #038CFF 0%, #1472F5 52%, #076AF5 100%);
+      color: #FFFFFF;
+      border-radius: var(--radius-xl);
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 24px;
+      align-items: center;
+      box-shadow: var(--shadow-floating);
+    }
+    @media (max-width: 860px) {
+      .hero-banner { grid-template-columns: 1fr; }
+    }
+    .hero-banner h2 {
+      font-size: 26px;
+      line-height: 34px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin-bottom: 8px;
+    }
+    .hero-banner p {
+      font-size: 15px;
+      line-height: 22px;
+      color: rgba(255, 255, 255, 0.86);
+    }
+    .hero-stats {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .hero-stat-box {
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+    }
+    .hero-stat-box .k { font-size: 12px; color: rgba(255,255,255,0.78); }
+    .hero-stat-box .v { font-size: 20px; font-weight: 700; margin-top: 2px; }
+
+    /* === Section Header === */
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      scroll-margin-top: 84px;
+    }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+      border-bottom: 1px solid var(--border-default);
+      padding-bottom: 10px;
+    }
+    .section-head h2 {
+      font-size: 20px;
+      line-height: 28px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+    }
+    .section-head span {
+      font-size: 13px;
+      color: var(--text-tertiary);
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    @media (max-width: 900px) {
+      .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+    }
+
+    /* === Swatch Cards === */
+    .swatch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+      gap: 12px;
+    }
+    .swatch-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+      box-shadow: var(--shadow-card);
+    }
+    .swatch-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--brand-primary);
+    }
+    .swatch-color {
+      height: 64px;
+      width: 100%;
+      border-bottom: 1px solid var(--border-default);
+      position: relative;
+    }
+    .swatch-hex-badge {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 9999px;
+      background: rgba(17, 24, 39, 0.72);
+      color: #FFFFFF;
+      font-variant-numeric: tabular-nums;
+    }
+    .swatch-meta { padding: 10px 12px; }
+    .swatch-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+    .swatch-desc { font-size: 12px; color: var(--text-tertiary); margin-top: 2px; }
+
+    .status-group-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: var(--shadow-card);
+    }
+    .status-triplet {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .status-chip-swatch {
+      border-radius: var(--radius-sm);
+      padding: 8px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-default);
+    }
+
+    /* === Typography Table === */
+    .type-list {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+    }
+    .type-row {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 16px;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-default);
+    }
+    .type-row:last-child { border-bottom: none; }
+    @media (max-width: 720px) {
+      .type-row { grid-template-columns: 1fr; gap: 6px; }
+    }
+    .type-spec { font-size: 12px; color: var(--text-tertiary); }
+    .type-token-name { font-size: 13px; font-weight: 600; color: var(--brand-primary); }
+
+    /* === BQT Design System Components (faithful 1:1 styling) === */
+    .bqt-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      padding: 16px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bqt-card-hero {
+      border-radius: var(--radius-xl);
+      padding: 20px;
+    }
+    .bqt-subtle-box {
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .bqt-kv-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .bqt-kv-label { font-size: 13px; color: var(--text-secondary); }
+    .bqt-kv-value { font-size: 15px; font-weight: 600; color: var(--text-primary); }
+    .bqt-divider { height: 1px; background: var(--border-default); width: 100%; }
+
+    .bqt-dashed-zone {
+      border: 1.5px dashed var(--border-dashed);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .bqt-dashed-zone:hover {
+      background: var(--brand-primary-subtle);
+      border-color: var(--brand-primary);
+    }
+    .bqt-dashed-illus {
+      width: 88px;
+      height: 88px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .bqt-dashed-copy {
+      flex: 0 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+    }
+
+    /* Buttons (Corner Radius Full + Primary Fill + Secondary Stroke) */
+    .bqt-btn {
+      min-height: 48px;
+      padding: 12px 20px;
+      border-radius: var(--radius-full);
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      border: 1.5px solid transparent;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .bqt-btn:active:not(:disabled) { transform: scale(0.985); }
+    .bqt-btn:disabled {
+      background: var(--action-disabled-bg) !important;
+      color: var(--text-disabled) !important;
+      border-color: transparent !important;
+      cursor: not-allowed;
+    }
+    .bqt-btn-primary {
+      background: linear-gradient(to left, var(--action-primary-gradient-right) 0%, var(--action-primary-bg) 100%);
+      color: #FFFFFF;
+    }
+    .bqt-btn-primary:hover:not(:disabled) {
+      background: linear-gradient(to left, var(--action-primary-bg) 0%, var(--action-primary-pressed) 100%);
+    }
+    .bqt-btn-secondary {
+      background: transparent;
+      color: var(--brand-primary);
+      border-color: var(--brand-primary);
+    }
+    .bqt-btn-secondary:hover:not(:disabled) {
+      background: linear-gradient(to left, rgba(40, 130, 254, 0.05) 0%, rgba(7, 106, 245, 0.12) 100%);
+    }
+    .bqt-btn-secondary:disabled {
+      background: transparent !important;
+      border-color: var(--border-default) !important;
+    }
+    .bqt-btn-tonal {
+      background: linear-gradient(to left, #F3F8FF 0%, var(--brand-primary-subtle) 100%);
+      color: var(--brand-primary);
+    }
+    [data-theme="dark"] .bqt-btn-tonal {
+      background: linear-gradient(to left, #153363 0%, var(--brand-primary-subtle) 100%);
+    }
+    .bqt-btn-destructive {
+      background: linear-gradient(to left, #FF5A52 0%, var(--status-danger-solid) 100%);
+      color: #FFFFFF;
+    }
+    .bqt-btn-danger-tonal {
+      background: linear-gradient(to left, #FFF5F4 0%, var(--status-danger-subtle) 100%);
+      color: var(--status-danger-on-subtle);
+      border: 1px solid var(--status-danger-border);
+    }
+    [data-theme="dark"] .bqt-btn-danger-tonal {
+      background: linear-gradient(to left, #4F1311 0%, var(--status-danger-subtle) 100%);
+    }
+
+    .bqt-btn-sm {
+      min-height: 36px;
+      padding: 6px 14px;
+      border-radius: var(--radius-full);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      background: transparent;
+      border: 1px solid var(--brand-primary);
+      color: var(--brand-primary);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease;
+    }
+    .bqt-btn-sm:hover { background: var(--brand-primary-subtle); }
+
+    /* Pills & Chips (labelBadge Regular 400) */
+    .bqt-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: var(--radius-full);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .tone-success { background: var(--status-success-subtle); color: var(--status-success-solid); border-color: var(--status-success-border); }
+    .tone-warning { background: var(--status-warning-subtle); color: var(--status-warning-on-subtle); border-color: var(--status-warning-border); }
+    .tone-danger { background: var(--status-danger-subtle); color: var(--status-danger-on-subtle); border-color: var(--status-danger-border); }
+    .tone-info { background: var(--status-info-subtle); color: var(--status-info-solid); border-color: var(--status-info-border); }
+    .tone-governance { background: var(--status-governance-subtle); color: var(--status-governance-solid); border-color: var(--status-governance-border); }
+    .tone-neutral { background: var(--status-neutral-subtle); color: var(--status-neutral-solid); border-color: var(--status-neutral-border); }
+    .tone-brand { background: var(--brand-primary-subtle); color: var(--brand-primary); border-color: rgba(7, 106, 245, 0.25); }
+
+    .bqt-chip {
+      min-height: 44px;
+      padding: 8px 16px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-default);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .bqt-chip.active {
+      background: var(--brand-primary-subtle);
+      color: var(--brand-primary);
+      border-color: var(--brand-primary);
+    }
+
+    /* Segmented Control */
+    .bqt-segmented {
+      background: var(--bg-segmented);
+      border-radius: var(--radius-full);
+      padding: 4px;
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      gap: 4px;
+    }
+    .bqt-seg-btn {
+      min-height: 40px;
+      border: none;
+      border-radius: var(--radius-full);
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .bqt-seg-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-card);
+    }
+
+    /* Inputs (bodyMd label, bodyLg placeholder, 56dp height, clean icon on focus/filled) */
+    .bqt-field { display: flex; flex-direction: column; gap: 8px; }
+    .bqt-field label {
+      font-size: 15px;
+      line-height: 22px;
+      font-weight: 400;
+      letter-spacing: -0.005em;
+      color: var(--text-primary);
+    }
+    .bqt-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+    }
+    .bqt-input {
+      min-height: 56px;
+      width: 100%;
+      padding: 14px 44px 14px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface-subtle);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 400;
+      outline: none;
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    .bqt-input::placeholder {
+      font-size: 16px;
+      line-height: 24px;
+      font-weight: 400;
+      color: var(--text-tertiary);
+    }
+    .bqt-input:focus {
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-focus);
+      box-shadow: 0 0 0 3px rgba(7, 106, 245, 0.14);
+    }
+    .bqt-input-clear {
+      position: absolute;
+      right: 8px;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text-tertiary);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+    .bqt-input-clear:hover {
+      background: var(--bg-segmented);
+      color: var(--text-primary);
+    }
+    .bqt-input:focus + .bqt-input-clear,
+    .bqt-input-wrap.has-value .bqt-input-clear {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .bqt-input.error { border: 1.5px solid var(--status-danger-solid); }
+    .bqt-input:disabled {
+      background: var(--action-disabled-bg);
+      color: var(--text-disabled);
+      border-color: var(--border-default);
+    }
+    .bqt-error-msg { font-size: 13px; color: var(--status-danger-on-subtle); }
+
+    /* Progress Bar */
+    .bqt-progress-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .bqt-progress-labels { display: flex; justify-content: space-between; font-size: 13px; }
+    .bqt-progress-track {
+      height: 10px;
+      width: 100%;
+      border-radius: var(--radius-full);
+      background: var(--chart-track);
+      overflow: hidden;
+    }
+    .bqt-progress-fill {
+      height: 100%;
+      border-radius: var(--radius-full);
+      transition: width 0.3s ease;
+    }
+
+    /* Mini Chart Columns (Borderless Fill) */
+    .bqt-chart-bars {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      align-items: end;
+      height: 108px;
+      padding: 12px;
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+    }
+    .bqt-chart-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      height: 100%;
+    }
+    .bqt-chart-bar {
+      width: 100%;
+      max-width: 52px;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      border: none;
+    }
+
+    /* Navigation Bars */
+    .bqt-top-overlay-bar {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-lg);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: var(--shadow-card);
+    }
+    .bqt-icon-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .bqt-icon-btn:hover { background: var(--action-secondary-bg); }
+
+    .bqt-floating-nav {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-full);
+      height: 64px;
+      padding: 6px;
+      box-shadow: var(--shadow-floating);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+    }
+    .bqt-nav-item {
+      border: none;
+      background: transparent;
+      border-radius: var(--radius-full);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      font-family: inherit;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      position: relative;
+      transition: all 0.15s ease;
+    }
+    .bqt-nav-item svg {
+      width: 24px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .bqt-nav-item.active {
+      background: var(--brand-primary-subtle);
+      color: var(--brand-primary);
+      font-weight: 400;
+    }
+    .bqt-nav-badge {
+      position: absolute;
+      top: 4px;
+      right: 26%;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--status-danger-solid);
+    }
+
+    /* Patterns Helpers */
+    .kpi-3col {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .kpi-mini-card {
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 10px 12px;
+    }
+    .kpi-mini-card .lbl { font-size: 12px; color: var(--text-secondary); }
+    .kpi-mini-card .val { font-size: 16px; font-weight: 700; margin-top: 2px; }
+
+    /* Mobile Frame Showcase */
+    .phone-stage {
+      display: flex;
+      justify-content: center;
+      padding: 16px 0;
+    }
+    .phone-frame {
+      width: 390px;
+      max-width: 100%;
+      background: var(--bg-canvas);
+      border: 10px solid #1F2937;
+      border-radius: 36px;
+      overflow: hidden;
+      box-shadow: var(--shadow-floating);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      height: 760px;
+    }
+    .phone-notch {
+      height: 28px;
+      background: var(--bg-canvas);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .phone-pill { width: 88px; height: 14px; border-radius: 99px; background: #1F2937; }
+    .phone-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px 96px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .phone-bottom-anchor {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 12px;
+      pointer-events: auto;
+    }
+
+    /* Bottom Sheet Modal */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: var(--overlay-scrim);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet-panel {
+      width: 100%;
+      max-width: 520px;
+      background: var(--bg-surface);
+      border-top-left-radius: var(--radius-xl);
+      border-top-right-radius: var(--radius-xl);
+      padding: 10px 20px 24px;
+      box-shadow: var(--shadow-sheet);
+      animation: slideUp 0.2s ease-out;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(30px); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .sheet-handle {
+      width: 40px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      margin: 0 auto 14px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(20px);
+      background: #111827;
+      color: #FFFFFF;
+      padding: 10px 18px;
+      border-radius: var(--radius-full);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: var(--shadow-floating);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 120;
+    }
+    [data-theme="dark"] .toast {
+      background: #F9FAFB;
+      color: #111827;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* === Icon Set Grid (Basil / Iconicool Style) === */
+    .icon-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+      gap: 12px;
+    }
+    .icon-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-default);
+      border-radius: var(--radius-md);
+      padding: 14px 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .icon-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--brand-primary);
+    }
+    .icon-preview-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+    .icon-preview-pill {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface-subtle);
+      border: 1px solid var(--border-default);
+      display: grid;
+      place-items: center;
+      color: var(--text-primary);
+    }
+    .icon-preview-pill.solid-accent {
+      background: var(--brand-primary-subtle);
+      border-color: rgba(7, 106, 245, 0.22);
+      color: var(--brand-primary);
+    }
+    .icon-meta {
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .icon-name { font-size: 13px; font-weight: 500; color: var(--text-primary); }
+    .icon-tag { font-size: 12px; color: var(--text-tertiary); font-weight: 400; }
+  </style>
+</head>
+<body>
+
+  <!-- Sticky Topbar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-title">
+        <div class="brand-mark">BQT</div>
+        <div>
+          <h1>Building Governance Design System</h1>
+          <p>Showcase 4 tầng: Tokens → Style → Components → Patterns</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Điều hướng showcase">
+        <a class="nav-link" href="#tokens">1. Color Tokens</a>
+        <a class="nav-link" href="#typography">2. Typography</a>
+        <a class="nav-link" href="#dimensions">3. Style &amp; Scale</a>
+        <a class="nav-link" href="#icons">4. Icon Set</a>
+        <a class="nav-link" href="#components">5. Components</a>
+        <a class="nav-link" href="#patterns">6. Patterns</a>
+        <a class="nav-link" href="#mobile-preview">7. Mobile Preview</a>
+      </nav>
+
+      <div class="topbar-controls">
+        <button id="themeToggleBtn" class="bqt-btn-sm" type="button" onclick="toggleTheme()">
+          🌙 Chế độ tối (Dark)
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero Intro -->
+    <section class="hero-banner">
+      <div>
+        <h2>Design System cho Ban Quản trị Chung cư</h2>
+        <p>
+          Kết hợp cấu trúc rõ ràng, dễ đọc cho người dùng 35–65 tuổi (body 15sp, số tiền <code>tabular-nums</code>, chạm tối thiểu 44–48dp)
+          cùng màu chủ đạo <strong>Electric Blue #076AF5</strong>, nút chính nền xanh chủ đạo và nút thứ cấp dạng stroke xanh bo tròn <strong>full-pill</strong>.
+        </p>
+      </div>
+      <div class="hero-stats tabular">
+        <div class="hero-stat-box">
+          <div class="k">Color &amp; Semantic Groups</div>
+          <div class="v">6 Status · Light/Dark</div>
+        </div>
+        <div class="hero-stat-box">
+          <div class="k">Typography Roles</div>
+          <div class="v">11 Scale Levels</div>
+        </div>
+        <div class="hero-stat-box">
+          <div class="k">Icon Set (Line 1.5dp &amp; Solid)</div>
+          <div class="v">42 Dual Icons</div>
+        </div>
+        <div class="hero-stat-box">
+          <div class="k">Pattern Library</div>
+          <div class="v">5 Patterns</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1. COLOR TOKENS -->
+    <section id="tokens" class="section">
+      <div class="section-head">
+        <h2>1. Color Tokens (<code>ColorTokens.kt</code>)</h2>
+        <span>Chạm vào từng ô màu để sao chép token / mã hex</span>
+      </div>
+
+      <h3 style="font-size: 15px; font-weight: 600; color: var(--text-secondary);">Brand, Decision CTA &amp; Surface</h3>
+      <div class="swatch-grid" id="coreSwatches"></div>
+
+      <h3 style="font-size: 15px; font-weight: 600; color: var(--text-secondary); margin-top: 8px;">Semantic Statuses (Solid / Subtle / Border) &amp; Chart</h3>
+      <div class="grid-3" id="statusGroups"></div>
+    </section>
+
+    <!-- 2. TYPOGRAPHY -->
+    <section id="typography" class="section">
+      <div class="section-head">
+        <h2>2. Typography Scale (<code>TypographyTokens.kt</code>)</h2>
+        <span>Hỗ trợ <code>tnum, lnum</code> giữ thẳng hàng cột số tiền &amp; mã căn hộ</span>
+      </div>
+
+      <div class="type-list" id="typographyList"></div>
+    </section>
+
+    <!-- 3. DIMENSIONS & STYLE -->
+    <section id="dimensions" class="section">
+      <div class="section-head">
+        <h2>3. Spacing, Radius, Strokes &amp; Elevation (<code>DimensionTokens.kt</code>)</h2>
+        <span>Lưới cơ sở 4dp · Touch Target ≥ 44dp · CTA = 48dp · Input = 56dp</span>
+      </div>
+
+      <div class="grid-2">
+        <!-- Spacing -->
+        <div class="bqt-card">
+          <div style="font-size: 17px; font-weight: 600;">Spacing Scale (Base-4 Grid)</div>
+          <div id="spacingList" style="display: flex; flex-direction: column; gap: 10px;"></div>
+        </div>
+
+        <!-- Radius & Shadows -->
+        <div class="bqt-card">
+          <div style="font-size: 17px; font-weight: 600;">Corner Radius &amp; Elevation</div>
+          <div id="radiusGrid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px;"></div>
+          <div class="bqt-divider"></div>
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;">
+            <div style="background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 12px; padding: 12px; box-shadow: var(--shadow-card); text-align: center;">
+              <div style="font-size: 12px; font-weight: 600;">Card (2dp)</div>
+            </div>
+            <div style="background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 12px; padding: 12px; box-shadow: var(--shadow-raised); text-align: center;">
+              <div style="font-size: 12px; font-weight: 600;">Raised (4dp)</div>
+            </div>
+            <div style="background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 12px; padding: 12px; box-shadow: var(--shadow-floating); text-align: center;">
+              <div style="font-size: 12px; font-weight: 600;">Floating (8dp)</div>
+            </div>
+            <div style="background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: 12px; padding: 12px; box-shadow: var(--shadow-sheet); text-align: center;">
+              <div style="font-size: 12px; font-weight: 600;">Sheet (12dp)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. ICON SET -->
+    <section id="icons" class="section">
+      <div class="section-head">
+        <h2>4. Icon Set — Basil / Iconicool Style (<code>BqtIcons.kt</code>)</h2>
+        <span>24×24dp · Bo tròn hữu cơ · 2 variant: Line (stroke 1.5px) &amp; Solid</span>
+      </div>
+
+      <div class="bqt-card" style="padding: 14px 16px;">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
+          <span style="font-size: 14px; color: var(--text-secondary);">Chạm vào icon để sao chép tên token Kotlin. Bottom Nav tự động dùng <strong>Line</strong> khi chưa chọn và <strong>Solid</strong> khi active.</span>
+          <div class="bqt-segmented" style="max-width: 420px; width: 100%;" id="iconStyleSeg">
+            <button class="bqt-seg-btn active" type="button" onclick="setIconViewMode(this, 'both')">Cả 2 variant</button>
+            <button class="bqt-seg-btn" type="button" onclick="setIconViewMode(this, 'line')">Line (1.5px)</button>
+            <button class="bqt-seg-btn" type="button" onclick="setIconViewMode(this, 'solid')">Solid</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="icon-grid" id="iconGrid"></div>
+    </section>
+
+    <!-- 5. COMPONENT LIBRARY -->
+    <section id="components" class="section">
+      <div class="section-head">
+        <h2>5. Component Library (<code>components/*.kt</code>)</h2>
+        <span>Tương tác trực tiếp trạng thái hover, focus, loading, active</span>
+      </div>
+
+      <div class="grid-2">
+        <!-- Buttons -->
+        <div class="bqt-card">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 17px; font-weight: 600;">Buttons (<code>BqtButtons.kt</code>)</span>
+            <button class="bqt-btn-sm" type="button" onclick="toggleButtonLoading()">Test Loading</button>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            <button id="demoPrimaryBtn" class="bqt-btn bqt-btn-primary" type="button" onclick="showToast('Primary CTA (#076AF5 · radius full)')">Phê duyệt nghị quyết</button>
+            <button class="bqt-btn bqt-btn-secondary" type="button" onclick="showToast('Secondary Stroke CTA (1.5dp #076AF5)')">Quay lại</button>
+            <button class="bqt-btn bqt-btn-tonal" type="button" onclick="showToast('Subtle Tonal CTA')">Mở chi tiết quỹ</button>
+            <button class="bqt-btn bqt-btn-destructive" type="button" onclick="showToast('Destructive Action')">Xóa mục</button>
+            <button class="bqt-btn bqt-btn-danger-tonal" type="button" onclick="showToast('DangerTonal Action')">Từ chối</button>
+            <button class="bqt-btn bqt-btn-primary" type="button" disabled>Disabled Primary</button>
+            <button class="bqt-btn bqt-btn-secondary" type="button" disabled>Disabled Stroke</button>
+          </div>
+          <div class="bqt-divider"></div>
+          <div style="font-size: 13px; color: var(--text-secondary);">Compact Inline Action (<code>BqtSmallActionButton</code> · radius full · stroke):</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <button class="bqt-btn-sm" type="button" onclick="showToast('Tải PDF báo cáo')">📄 Tải PDF</button>
+            <button class="bqt-btn-sm" type="button" onclick="showToast('Xem tệp đính kèm')">📎 Đính kèm (3)</button>
+            <button class="bqt-btn-sm" style="color: var(--status-danger-on-subtle); border-color: var(--status-danger-border);" type="button" onclick="showToast('Thu hồi lời mời')">Thu hồi</button>
+          </div>
+        </div>
+
+        <!-- Badges & Controls -->
+        <div class="bqt-card">
+          <span style="font-size: 17px; font-weight: 600;">Status Pills, Filter Chips &amp; Segmented (<code>BqtBadges.kt</code>)</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <span class="bqt-pill tone-success">Đã duyệt</span>
+            <span class="bqt-pill tone-warning">Chờ xử lý</span>
+            <span class="bqt-pill tone-danger">Khẩn cấp</span>
+            <span class="bqt-pill tone-info">Đang theo dõi</span>
+            <span class="bqt-pill tone-governance">Biểu quyết BQT</span>
+            <span class="bqt-pill tone-brand">Electric Blue</span>
+            <span class="bqt-pill tone-neutral">Lưu trữ</span>
+          </div>
+
+          <div class="bqt-divider"></div>
+          <div style="font-size: 13px; color: var(--text-secondary);">Segmented Control (<code>BqtSegmentedControl</code>):</div>
+          <div class="bqt-segmented" id="demoSegmented">
+            <button class="bqt-seg-btn active" type="button" onclick="selectSeg(this)">Tất cả (18)</button>
+            <button class="bqt-seg-btn" type="button" onclick="selectSeg(this)">Chờ BQT (4)</button>
+            <button class="bqt-seg-btn" type="button" onclick="selectSeg(this)">Đã hoàn tất</button>
+          </div>
+
+          <div style="font-size: 13px; color: var(--text-secondary);">Filter Chips (<code>BqtFilterChip</code> · ≥ 44dp touch):</div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <button class="bqt-chip active" type="button" onclick="toggleChip(this)">Tất cả tòa</button>
+            <button class="bqt-chip" type="button" onclick="toggleChip(this)">Tòa B1</button>
+            <button class="bqt-chip" type="button" onclick="toggleChip(this)">Tòa B2</button>
+            <button class="bqt-chip" type="button" onclick="toggleChip(this)">Thang máy</button>
+          </div>
+        </div>
+
+        <!-- Inputs & Progress -->
+        <div class="bqt-card">
+          <span style="font-size: 17px; font-weight: 600;">Inputs &amp; Progress (<code>BqtInputs.kt</code>)</span>
+          <div class="bqt-field">
+            <label for="inpTitle">Tên hạng mục chi (bodyMd label · 56dp · clean icon)</label>
+            <div class="bqt-input-wrap has-value">
+              <input id="inpTitle" class="bqt-input" type="text" placeholder="Ví dụ: Bảo trì hệ thống PCCC quý IV (bodyLg)" value="Sửa biến tần thang máy P2 - Tòa B1" />
+              <button class="bqt-input-clear" type="button" onmousedown="event.preventDefault()" onclick="clearInput('inpTitle')" aria-label="Xóa nội dung">✕</button>
+            </div>
+          </div>
+          <div class="bqt-field">
+            <label for="inpEmptyFocus">Ghi chú bổ sung (bấm vào để thấy placeholder bodyLg &amp; icon clean)</label>
+            <div class="bqt-input-wrap">
+              <input id="inpEmptyFocus" class="bqt-input" type="text" placeholder="Nhập ghi chú nghiệm thu hoặc mã hợp đồng..." value="" />
+              <button class="bqt-input-clear" type="button" onmousedown="event.preventDefault()" onclick="clearInput('inpEmptyFocus')" aria-label="Xóa nội dung">✕</button>
+            </div>
+          </div>
+          <div class="bqt-field">
+            <label for="inpErr">Số tiền giải ngân (Error State)</label>
+            <div class="bqt-input-wrap has-value">
+              <input id="inpErr" class="bqt-input error tabular" type="text" placeholder="Nhập số tiền (VND)" value="-500,000 VND" />
+              <button class="bqt-input-clear" type="button" onmousedown="event.preventDefault()" onclick="clearInput('inpErr')" aria-label="Xóa nội dung">✕</button>
+            </div>
+            <span class="bqt-error-msg">Số tiền phải lớn hơn 0 VND.</span>
+          </div>
+          <div class="bqt-progress-wrap tabular">
+            <div class="bqt-progress-labels">
+              <span style="color: var(--text-secondary);">Tỷ lệ hoàn thành kế hoạch năm</span>
+              <strong>74%</strong>
+            </div>
+            <div class="bqt-progress-track">
+              <div class="bqt-progress-fill" style="width: 74%; background: var(--chart-fund-primary);"></div>
+            </div>
+          </div>
+          <div style="font-size: 13px; color: var(--text-secondary);">Biểu đồ cột Quỹ / Thu / Chi (không dùng stroke):</div>
+          <div class="bqt-chart-bars tabular">
+            <div class="bqt-chart-col">
+              <div class="bqt-chart-bar" style="height: 62px; background: var(--chart-fund-primary);"></div>
+              <span style="font-size: 12px; color: var(--text-secondary);">Tồn quỹ</span>
+            </div>
+            <div class="bqt-chart-col">
+              <div class="bqt-chart-bar" style="height: 48px; background: var(--chart-income);"></div>
+              <span style="font-size: 12px; color: var(--text-secondary);">Thu (+185M)</span>
+            </div>
+            <div class="bqt-chart-col">
+              <div class="bqt-chart-bar" style="height: 44px; background: var(--chart-expense);"></div>
+              <span style="font-size: 12px; color: var(--text-secondary);">Chi (-195M)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cards, SubtleBox, KeyValueRow, DashedZone -->
+        <div class="bqt-card">
+          <span style="font-size: 17px; font-weight: 600;">Cards, Key-Value &amp; Dashed Zone (<code>BqtCards.kt</code>)</span>
+          <div class="bqt-subtle-box tabular">
+            <div class="bqt-kv-row">
+              <span class="bqt-kv-label">Nhà cung cấp</span>
+              <span class="bqt-kv-value">Công ty Thang máy Phương Đông</span>
+            </div>
+            <div class="bqt-kv-row">
+              <span class="bqt-kv-label">Giá trị hợp đồng</span>
+              <span class="bqt-kv-value" style="color: var(--brand-primary);">48,500,000.00 VND</span>
+            </div>
+            <div class="bqt-kv-row">
+              <span class="bqt-kv-label">Ngày thanh toán</span>
+              <span class="bqt-kv-value">09/12/2026</span>
+            </div>
+          </div>
+          <div class="bqt-dashed-zone" onclick="showToast('Mở trình chọn chứng từ / PDF')">
+            <div class="bqt-dashed-illus" aria-hidden="true">
+              <svg width="88" height="88" viewBox="0 0 100 100" fill="none">
+                <defs>
+                  <radialGradient id="bqtSoftShadow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#0F4C81" stop-opacity="0.14"/>
+                    <stop offset="60%" stop-color="#0F4C81" stop-opacity="0.06"/>
+                    <stop offset="100%" stop-color="#0F4C81" stop-opacity="0"/>
+                  </radialGradient>
+                  <linearGradient id="bqtClayBack" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#EBF3FA"/>
+                    <stop offset="100%" stop-color="#CBD5E1"/>
+                  </linearGradient>
+                  <linearGradient id="bqtPaperGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF"/>
+                    <stop offset="100%" stop-color="#F6F7F9"/>
+                  </linearGradient>
+                  <linearGradient id="bqtClayFront" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#F6F7F9"/>
+                    <stop offset="48%" stop-color="#EBF3FA"/>
+                    <stop offset="100%" stop-color="#CBD5E1"/>
+                  </linearGradient>
+                  <linearGradient id="bqtGlassFill" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.88"/>
+                    <stop offset="100%" stop-color="#EBF3FA" stop-opacity="0.76"/>
+                  </linearGradient>
+                  <linearGradient id="bqtGlassStroke" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/>
+                    <stop offset="100%" stop-color="#CBD5E1" stop-opacity="0.72"/>
+                  </linearGradient>
+                </defs>
+                <!-- 0. Studio diffused shadow -->
+                <ellipse cx="51" cy="78.5" rx="27" ry="5.5" fill="url(#bqtSoftShadow)"/>
+                <!-- 1. Matte Clay architectural folder tray -->
+                <path d="M 24.5 21.5 H 33.5 Q 37.2 21.5 39.2 24.4 L 40.8 26.8 H 61.5 Q 68 26.8 68 33.3 V 68.5 Q 68 75 61.5 75 H 24.5 Q 18 75 18 68.5 V 28 Q 18 21.5 24.5 21.5 Z" fill="url(#bqtClayBack)" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="0.9"/>
+                <!-- 2a. Secondary Crisp Paper sheet behind (-5 deg) -->
+                <g transform="translate(43 44) rotate(-5)">
+                  <rect x="-15" y="-20" width="30" height="40" rx="4.5" fill="#F6F7F9" stroke="#CBD5E1" stroke-opacity="0.85" stroke-width="0.75"/>
+                </g>
+                <!-- 2b. Soft shadow beneath foreground paper -->
+                <g transform="translate(50.2 47.3) rotate(12)">
+                  <rect x="-16.5" y="-21.5" width="33" height="43" rx="5" fill="#0F4C81" fill-opacity="0.09"/>
+                </g>
+                <!-- 2c. Primary Foreground Crisp Paper sheet (+12 deg tilt) -->
+                <g transform="translate(48 44.5) rotate(12)">
+                  <rect x="-16.5" y="-21.5" width="33" height="43" rx="5" fill="url(#bqtPaperGrad)" stroke="#DCE6F2" stroke-width="0.85"/>
+                  <rect x="-11.5" y="-15.5" width="12" height="2.8" rx="1.4" fill="#076AF5" fill-opacity="0.88"/>
+                  <circle cx="9.5" cy="-14.1" r="3.6" fill="#DCFCE7"/>
+                  <path d="M 7.8 -14.1 L 9.0 -12.9 L 11.4 -15.3" stroke="#15803D" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="-11.5" y="-9.2" width="23" height="2.4" rx="1.2" fill="#EBF3FA"/>
+                  <rect x="-11.5" y="-3.8" width="18" height="2.4" rx="1.2" fill="#DCE8F6"/>
+                  <rect x="-11.5" y="1.6" width="14" height="2.4" rx="1.2" fill="#EBF3FA"/>
+                </g>
+                <!-- 2d. Front Matte Clay pocket lip -->
+                <path d="M 18 54 Q 18 49.5 22.5 49.5 H 33.5 C 36.5 49.5 37.5 53.5 43 53.5 C 48.5 53.5 49.5 49.5 52.5 49.5 H 63.5 Q 68 49.5 68 54 V 68.5 Q 68 75 61.5 75 H 24.5 Q 18 75 18 68.5 Z" fill="url(#bqtClayFront)"/>
+                <path d="M 18.7 54 Q 18.7 50.2 22.5 50.2 H 33.5 C 36.5 50.2 37.5 54.2 43 54.2 C 48.5 54.2 49.5 50.2 52.5 50.2 H 63.5 Q 67.3 50.2 67.3 54" stroke="#FFFFFF" stroke-opacity="0.92" stroke-width="1.0" stroke-linecap="round"/>
+                <!-- 3. Frosted Glass upload badge + #076AF5 upload anchor -->
+                <rect x="57" y="50.5" width="28" height="28" rx="9" fill="#0F4C81" fill-opacity="0.14"/>
+                <rect x="55" y="48" width="28" height="28" rx="9" fill="url(#bqtGlassFill)" stroke="url(#bqtGlassStroke)" stroke-width="1.15"/>
+                <path d="M 69 64.2 V 56.2 M 65.2 59.8 L 69 56.0 L 72.8 59.8" stroke="#076AF5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M 63 64.5 V 66.2 Q 63 67.8 64.6 67.8 H 73.4 Q 75 67.8 75 66.2 V 64.5" stroke="#076AF5" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <div class="bqt-dashed-copy">
+              <div style="font-size: 15px; font-weight: 600; color: var(--text-primary);">Tải lên chứng từ / Biên bản nghiệm thu</div>
+              <div style="font-size: 13px; color: var(--text-secondary);">Hỗ trợ PDF, JPG, PNG (tối đa 10 MB)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Navigation Components -->
+      <div class="grid-2">
+        <div class="bqt-card">
+          <span style="font-size: 17px; font-weight: 600;">Top Overlay Bar (<code>BqtTopOverlayBar</code>)</span>
+          <div class="bqt-top-overlay-bar">
+            <button class="bqt-icon-btn" type="button" onclick="showToast('Back (44dp target · ArrowBack.line)')" aria-label="Quay lại">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M 19 12 H 5.5"/><path d="M 11 6.5 L 5.2 12 L 11 17.5"/></svg>
+            </button>
+            <div style="font-size: 20px; line-height: 28px; font-weight: 500; flex: 1;">Chi tiết khoản chi</div>
+            <button class="bqt-btn-sm" type="button" onclick="showToast('Thêm mới')">+ Thêm</button>
+          </div>
+        </div>
+        <div class="bqt-card">
+          <span style="font-size: 17px; font-weight: 600;">Floating Bottom Nav Pill (Icon 24px Line/Solid · Font 12px Regular)</span>
+          <div class="bqt-floating-nav" id="demoNavBar"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. PATTERN LIBRARY -->
+    <section id="patterns" class="section">
+      <div class="section-head">
+        <h2>6. Pattern Library (<code>BqtPatterns.kt</code>)</h2>
+        <span>5 Pattern chuẩn theo kiến trúc 70% Jomo + 30% Atoms</span>
+      </div>
+
+      <div class="grid-2">
+        <!-- Pattern 1: Hero KPI + 3-col Grid -->
+        <div class="bqt-card bqt-card-hero">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 15px; font-weight: 600; color: var(--text-secondary);">Pattern 1 · Quỹ Bảo Trì (<code>BqtHeroKpiPattern</code>)</span>
+            <span class="bqt-pill tone-success">Ổn định</span>
+          </div>
+          <div>
+            <div class="tabular" style="font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.03em;">1,450,280,000 VND</div>
+            <div class="tabular" style="font-size: 13px; color: var(--text-secondary); margin-top: 2px;">Hạn mức kế hoạch năm 2026: 600,000,000 VND</div>
+          </div>
+          <div class="bqt-progress-wrap tabular">
+            <div class="bqt-progress-labels">
+              <span style="color: var(--text-secondary);">Đã giải ngân trong năm</span>
+              <strong>32.5%</strong>
+            </div>
+            <div class="bqt-progress-track">
+              <div class="bqt-progress-fill" style="width: 32.5%; background: var(--chart-income);"></div>
+            </div>
+          </div>
+          <div class="kpi-3col tabular">
+            <div class="kpi-mini-card">
+              <div class="lbl">Thu mới</div>
+              <div class="val" style="color: var(--status-success-solid);">+185M</div>
+            </div>
+            <div class="kpi-mini-card">
+              <div class="lbl">Đã chi</div>
+              <div class="val" style="color: var(--chart-expense);">-195M</div>
+            </div>
+            <div class="kpi-mini-card">
+              <div class="lbl">Còn lại</div>
+              <div class="val" style="color: var(--brand-primary);">405M</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pattern 3: BQT Approval Decision Pattern -->
+        <div class="bqt-card">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="tabular" style="font-size: 13px; color: var(--text-secondary);">Pattern 3 · NQ-2026-08</span>
+            <span id="voteStatusPill" class="bqt-pill tone-governance">Đang biểu quyết</span>
+          </div>
+          <div style="font-size: 17px; font-weight: 600;">Thay cáp tải thang máy P2 — Tòa B1</div>
+          <div style="font-size: 15px; color: var(--text-secondary);">
+            Đề xuất từ Tổ Kỹ thuật &amp; Nhà thầu Phương Đông nhằm đảm bảo an toàn vận hành trước kỳ kiểm định quý IV.
+          </div>
+          <div class="bqt-subtle-box tabular">
+            <div class="bqt-kv-row">
+              <span class="bqt-kv-label">Giá trị đề xuất</span>
+              <span class="bqt-kv-value" style="font-size: 17px;">86,400,000 VND</span>
+            </div>
+          </div>
+          <div class="bqt-progress-wrap tabular">
+            <div class="bqt-progress-labels">
+              <span style="color: var(--text-secondary);">Tiến độ biểu quyết BQT</span>
+              <strong id="voteProgressLabel">3/5 thành viên đồng ý (60%)</strong>
+            </div>
+            <div class="bqt-progress-track">
+              <div id="voteProgressBar" class="bqt-progress-fill" style="width: 60%; background: var(--status-governance-solid);"></div>
+            </div>
+          </div>
+          <div class="bqt-divider"></div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <button class="bqt-btn bqt-btn-secondary" type="button" onclick="castVote(false)">Từ chối</button>
+            <button class="bqt-btn bqt-btn-primary" type="button" onclick="castVote(true)">Phê duyệt</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- Pattern 2: Collapsible Section + Pattern 5 Filter Strip -->
+        <div class="bqt-card">
+          <div style="font-size: 15px; font-weight: 600; color: var(--text-secondary);">Pattern 5 · Horizontal Filter Strip (<code>BqtFilterStripPattern</code>)</div>
+          <div style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px;">
+            <button class="bqt-chip active" type="button" onclick="filterTasks(this, 'all')">Tất cả (3)</button>
+            <button class="bqt-chip" type="button" onclick="filterTasks(this, 'high')">Khẩn cấp (1)</button>
+            <button class="bqt-chip" type="button" onclick="filterTasks(this, 'finance')">Tài chính (1)</button>
+            <button class="bqt-chip" type="button" onclick="filterTasks(this, 'tech')">Kỹ thuật (1)</button>
+          </div>
+          <div class="bqt-divider"></div>
+          <div style="display: flex; justify-content: space-between; align-items: center; cursor: pointer;" onclick="toggleCollapse()">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <strong style="font-size: 15px;">Pattern 2 · Việc cần BQT duyệt (3)</strong>
+              <span class="bqt-pill tone-warning">3</span>
+            </div>
+            <span id="collapseLabel" style="font-size: 13px; color: var(--brand-primary); font-weight: 600;">Thu gọn</span>
+          </div>
+          <div id="collapsibleBody" style="display: flex; flex-direction: column; gap: 10px;">
+            <div class="bqt-subtle-box task-item" data-cat="high">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <strong style="font-size: 14px;">Rò rỉ ống PCCC tầng hầm B2</strong>
+                <span class="bqt-pill tone-danger">Mức Cao</span>
+              </div>
+              <span style="font-size: 13px; color: var(--text-secondary);">Hạn xử lý: 10/12/2026 · Tòa B1</span>
+            </div>
+            <div class="bqt-subtle-box task-item" data-cat="finance">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <strong style="font-size: 14px;">Đối soát thu phí quản lý tháng 11</strong>
+                <span class="bqt-pill tone-info">Tài chính</span>
+              </div>
+              <span style="font-size: 13px; color: var(--text-secondary);">Hạn xử lý: 12/12/2026 · Kế toán</span>
+            </div>
+            <div class="bqt-subtle-box task-item" data-cat="tech">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <strong style="font-size: 14px;">Kiểm định máy phát điện dự phòng</strong>
+                <span class="bqt-pill tone-success">Kỹ thuật</span>
+              </div>
+              <span style="font-size: 13px; color: var(--text-secondary);">Hạn xử lý: 15/12/2026 · Tổ kỹ thuật</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pattern 4: Modal Bottom Sheet Form Trigger -->
+        <div class="bqt-card" style="justify-content: space-between;">
+          <div style="display: flex; flex-direction: column; gap: 10px;">
+            <span style="font-size: 15px; font-weight: 600; color: var(--text-secondary);">Pattern 4 · Modal Bottom Sheet Form (<code>BqtBottomSheetFormPattern</code>)</span>
+            <p style="font-size: 15px; color: var(--text-secondary);">
+              Chuẩn hóa toàn bộ form nhập nhanh (Cập nhật số dư, Hạn mức quỹ bảo trì, Chọn ngày <code>dd/mm/yyyy</code>): bo trên <code>20dp</code>, padding ngang <code>20dp</code>, khoảng cách <code>32dp</code> trước thanh 2 CTA 50/50 dính đáy.
+            </p>
+            <div class="bqt-subtle-box tabular">
+              <div class="bqt-kv-row"><span class="bqt-kv-label">Bo góc trên</span><span class="bqt-kv-value">20dp (radius-xl)</span></div>
+              <div class="bqt-kv-row"><span class="bqt-kv-label">Scrim nền</span><span class="bqt-kv-value">rgba(17,24,39,0.55)</span></div>
+              <div class="bqt-kv-row"><span class="bqt-kv-label">Nút hành động</span><span class="bqt-kv-value">50% Hủy (Stroke) / 50% Lưu (#076AF5)</span></div>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+            <button class="bqt-btn bqt-btn-secondary" type="button" onclick="showToast('Secondary Stroke Button')">Xem hướng dẫn</button>
+            <button class="bqt-btn bqt-btn-primary" type="button" onclick="openSheet()">Mở Bottom Sheet</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. LIVE 390px MOBILE SCREEN COMPOSITE -->
+    <section id="mobile-preview" class="section">
+      <div class="section-head">
+        <h2>7. Khung xem thử Mobile 390px (Tổng hợp Screen Layout)</h2>
+        <span>Tương tác chuyển Tab &amp; bấm phê duyệt ngay trên khung điện thoại</span>
+      </div>
+
+      <div class="phone-stage">
+        <div class="phone-frame">
+          <div class="phone-notch"><div class="phone-pill"></div></div>
+          <div class="phone-scroll">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <div style="font-size: 12px; color: var(--text-tertiary);">Ban Quản Trị · Sunrise Riverside</div>
+                <div id="phoneScreenTitle" style="font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.025em;">Tài chính &amp; Biểu quyết</div>
+              </div>
+              <span class="bqt-pill tone-brand">Trưởng ban</span>
+            </div>
+
+            <div class="bqt-card bqt-card-hero" style="padding: 16px;">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 13px; color: var(--text-secondary); font-weight: 600;">Số dư Quỹ vận hành</span>
+                <span class="bqt-pill tone-success">+4.2%</span>
+              </div>
+              <div class="tabular" style="font-size: 26px; font-weight: 500; letter-spacing: -0.03em;">412,850,000 VND</div>
+              <div class="kpi-3col tabular">
+                <div class="kpi-mini-card" style="padding: 8px;"><div class="lbl">Thu T12</div><div class="val" style="font-size: 13px; color: var(--status-success-solid);">+92M</div></div>
+                <div class="kpi-mini-card" style="padding: 8px;"><div class="lbl">Chi T12</div><div class="val" style="font-size: 13px; color: var(--chart-expense);">-58M</div></div>
+                <div class="kpi-mini-card" style="padding: 8px;"><div class="lbl">Chờ duyệt</div><div class="val" style="font-size: 13px; color: var(--brand-primary);">2 khoản</div></div>
+              </div>
+            </div>
+
+            <div class="bqt-card" style="padding: 14px;">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span class="tabular" style="font-size: 12px; color: var(--text-secondary);">CHI-2026-114</span>
+                <span class="bqt-pill tone-warning">Chờ BQT duyệt</span>
+              </div>
+              <div style="font-size: 16px; font-weight: 600;">Bảo trì hệ thống bơm nước sạch B2</div>
+              <div class="bqt-kv-row tabular">
+                <span class="bqt-kv-label">Đề xuất thanh toán</span>
+                <span class="bqt-kv-value">18,500,000 VND</span>
+              </div>
+              <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                <button class="bqt-btn bqt-btn-secondary" style="min-height: 44px; font-size: 14px;" type="button" onclick="showToast('Đã ghi nhận ý kiến Từ chối')">Từ chối</button>
+                <button class="bqt-btn bqt-btn-primary" style="min-height: 44px; font-size: 14px;" type="button" onclick="showToast('Đã phê duyệt CHI-2026-114')">Phê duyệt</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="phone-bottom-anchor">
+            <div class="bqt-floating-nav" id="phoneNavBar"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Pattern 4 Interactive Bottom Sheet -->
+  <div id="bottomSheet" class="sheet-backdrop" onclick="if (event.target === this) closeSheet()">
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle"></div>
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+        <h3 id="sheetTitle" style="font-size: 20px; line-height: 28px; font-weight: 500;">Cập nhật hạn mức quỹ 2026</h3>
+        <button class="bqt-icon-btn" type="button" onclick="closeSheet()" aria-label="Đóng">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M 6.5 6.5 L 17.5 17.5"/><path d="M 17.5 6.5 L 6.5 17.5"/></svg>
+        </button>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 12px;">
+        <div class="bqt-field">
+          <label for="sheetAmount">Hạn mức năm 2026 (VND)</label>
+          <div class="bqt-input-wrap has-value">
+            <input id="sheetAmount" class="bqt-input tabular" type="text" placeholder="Nhập hạn mức năm..." value="650,000,000" />
+            <button class="bqt-input-clear" type="button" onmousedown="event.preventDefault()" onclick="clearInput('sheetAmount')" aria-label="Xóa nội dung">✕</button>
+          </div>
+        </div>
+        <div class="bqt-field">
+          <label for="sheetNote">Căn cứ / Nghị quyết</label>
+          <div class="bqt-input-wrap has-value">
+            <input id="sheetNote" class="bqt-input" type="text" placeholder="Nhập tên nghị quyết..." value="Nghị quyết HNNCC thường niên 2026" />
+            <button class="bqt-input-clear" type="button" onmousedown="event.preventDefault()" onclick="clearInput('sheetNote')" aria-label="Xóa nội dung">✕</button>
+          </div>
+        </div>
+      </div>
+      <div style="height: 32px;"></div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <button class="bqt-btn bqt-btn-secondary" type="button" onclick="closeSheet()">Hủy</button>
+        <button class="bqt-btn bqt-btn-primary" type="button" onclick="saveSheet()">Lưu thay đổi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const CORE_SWATCHES = [
+      { name: 'brand.primary', light: '#076AF5', dark: '#3B8CFE', desc: 'Electric Blue · Màu chủ đạo, Navigation & Focus' },
+      { name: 'brand.primaryHover', light: '#0556CE', dark: '#60A5FA', desc: 'Pressed / Hover State' },
+      { name: 'brand.primarySubtle', light: '#E8F1FF', dark: '#0C254B', desc: 'Active Chip & Tab Pill' },
+      { name: 'action.primaryBg', light: '#076AF5', dark: '#1472F5', desc: 'Primary CTA Full-Pill (#076AF5)' },
+      { name: 'action.secondaryBorder', light: '#076AF5', dark: '#3B8CFE', desc: 'Secondary Stroke Button (1.5dp)' },
+      { name: 'surface.canvas', light: '#F6F7F9', dark: '#0B1120', desc: 'Nền tổng thể App' },
+      { name: 'surface.surface', light: '#FFFFFF', dark: '#111827', desc: 'Nền Card & Bottom Sheet' },
+      { name: 'surface.segmented', light: '#EBEEF2', dark: '#1F2937', desc: 'Segmented Control Track' },
+      { name: 'border.default', light: '#E5E7EB', dark: '#1F2937', desc: 'Viền Card 1dp' },
+      { name: 'border.dashed', light: '#CBD5E1', dark: '#475569', desc: 'Vùng tải file nét đứt' },
+      { name: 'text.primary', light: '#111827', dark: '#F9FAFB', desc: 'Chữ chính (AAA 17.4:1)' },
+      { name: 'text.secondary', light: '#4B5563', dark: '#D1D5DB', desc: 'Label phụ & mô tả' },
+    ];
+
+    const STATUS_GROUPS = [
+      { title: 'Success · Đạt / Đã duyệt', solid: '--status-success-solid', subtle: '--status-success-subtle', border: '--status-success-border', onSolid: '#FFFFFF', onSubtle: '--status-success-solid', l: '#15803D', d: '#4ADE80' },
+      { title: 'Warning · Chờ duyệt / Quá hạn', solid: '--status-warning-solid', subtle: '--status-warning-subtle', border: '--status-warning-border', onSolid: '#111827', onSubtle: '--status-warning-on-subtle', l: '#F2C354', d: '#F2C354' },
+      { title: 'Danger · Sự cố Cao / Từ chối', solid: '--status-danger-solid', subtle: '--status-danger-subtle', border: '--status-danger-border', onSolid: '#FFFFFF', onSubtle: '--status-danger-on-subtle', l: '#F22A22', d: '#F22A22' },
+      { title: 'Info · Đang xử lý', solid: '--status-info-solid', subtle: '--status-info-subtle', border: '--status-info-border', onSolid: '#FFFFFF', onSubtle: '--status-info-solid', l: '#1D4ED8', d: '#60A5FA' },
+      { title: 'Governance · Biểu quyết BQT', solid: '--status-governance-solid', subtle: '--status-governance-subtle', border: '--status-governance-border', onSolid: '#FFFFFF', onSubtle: '--status-governance-solid', l: '#6D28D9', d: '#A78BFA' },
+      { title: 'Chart · Quỹ / Thu / Chi (không dùng stroke)', solid: '--chart-fund-primary', subtle: '--chart-income', border: '--chart-expense', onSolid: '#FFFFFF', onSubtle: '#FFFFFF', l: '#076AF5 · #16A34A · #F37021', d: '#3B8CFE · #4ADE80 · #F37021', custom: true },
+    ];
+
+    const TYPOGRAPHY = [
+      { token: 'displayKpi', spec: '32sp / 40sp · Medium (500) · tnum', sample: '1,450,280,000 VND', style: 'font-size:32px;line-height:40px;font-weight:500;letter-spacing:-0.03em;' },
+      { token: 'headingPage', spec: '24sp / 32sp · Medium (500)', sample: 'Quản trị & Tài chính BQT', style: 'font-size:24px;line-height:32px;font-weight:500;letter-spacing:-0.025em;' },
+      { token: 'headingSection', spec: '20sp / 28sp · Medium (500)', sample: 'Quỹ bảo trì chung cư 2026', style: 'font-size:20px;line-height:28px;font-weight:500;letter-spacing:-0.02em;' },
+      { token: 'titleCard', spec: '17sp / 24sp · SemiBold (600)', sample: 'Nghị quyết bảo trì thang máy P2 - Tòa B1', style: 'font-size:17px;line-height:24px;font-weight:600;letter-spacing:-0.015em;' },
+      { token: 'titleGroup', spec: '15sp / 20sp · SemiBold (600)', sample: 'Hạng mục cần BQT phê duyệt (4)', style: 'font-size:15px;line-height:20px;font-weight:600;letter-spacing:-0.01em;' },
+      { token: 'bodyLg', spec: '16sp / 24sp · Regular (400)', sample: 'Nhập số tiền thanh toán theo hợp đồng', style: 'font-size:16px;line-height:24px;font-weight:400;letter-spacing:-0.01em;' },
+      { token: 'bodyMd', spec: '15sp / 22sp · Regular (400)', sample: 'Kiểm định an toàn thang máy định kỳ tháng 12/2026 tại căn hộ 1205-B1.', style: 'font-size:15px;line-height:22px;font-weight:400;' },
+      { token: 'bodySm', spec: '13sp / 18sp · Regular (400)', sample: 'Cập nhật lúc 09/12/2026 · Nguyễn Văn An (Trưởng ban)', style: 'font-size:13px;line-height:18px;font-weight:400;' },
+      { token: 'labelBtn', spec: '15sp / 20sp · SemiBold (600)', sample: 'Phê duyệt đề xuất', style: 'font-size:15px;line-height:20px;font-weight:600;' },
+      { token: 'labelBadge', spec: '12sp / 16sp · Regular (400)', sample: 'ĐANG BIỂU QUYẾT', style: 'font-size:12px;line-height:16px;font-weight:400;letter-spacing:0.01em;' },
+      { token: 'captionNav', spec: '12sp / 16sp · Regular (400) (min)', sample: 'Trang chính · Tài chính', style: 'font-size:12px;line-height:16px;font-weight:400;' },
+    ];
+
+    const SPACING = [
+      { token: 'space1', px: 4, note: 'Inline icon gap' },
+      { token: 'space2', px: 8, note: 'Chip / list item gap' },
+      { token: 'space3', px: 12, note: 'Card internal gap' },
+      { token: 'space4', px: 16, note: 'Screen horizontal padding' },
+      { token: 'space5', px: 20, note: 'Hero & BottomSheet padding' },
+      { token: 'space6', px: 24, note: 'Section-to-section gap' },
+      { token: 'space8', px: 32, note: 'BottomSheet CTA top spacer' },
+    ];
+
+    const RADII = [
+      { name: 'sm (8dp)', val: '8px' },
+      { name: 'md (12dp)', val: '12px' },
+      { name: 'lg (16dp)', val: '16px' },
+      { name: 'xl (20dp)', val: '20px' },
+      { name: 'full (pill)', val: '9999px' },
+    ];
+
+    const BQT_ICONS = [
+      { name: 'Home', label: 'Trang chính', line: ['M 3.5 10.4 L 10.7 4.4 Q 12 3.3 13.3 4.4 L 20.5 10.4', 'M 5.5 9.2 V 18.5 Q 5.5 20.5 7.5 20.5 H 16.5 Q 18.5 20.5 18.5 18.5 V 9.2', 'M 9.8 20.5 V 15.2 A 2.2 2.2 0 0 1 14.2 15.2 V 20.5'], solid: ['M 10.6 3.7 Q 12 2.6 13.4 3.7 L 20.6 9.6 Q 21.3 10.2 20.9 11.1 Q 20.5 11.7 19.6 11.7 H 19.2 V 18.3 Q 19.2 21 16.5 21 H 7.5 Q 4.8 21 4.8 18.3 V 11.7 H 4.4 Q 3.5 11.7 3.1 11.1 Q 2.7 10.2 3.4 9.6 Z M 9.6 15.2 V 18.6 Q 9.6 19.4 10.4 19.4 H 13.6 Q 14.4 19.4 14.4 18.6 V 15.2 A 2.4 2.4 0 0 0 9.6 15.2 Z'] },
+      { name: 'Building', label: 'Tòa nhà', line: ['M 6.5 3.5 H 17.5 Q 20 3.5 20 6 V 20.5 H 4 V 6 Q 4 3.5 6.5 3.5 Z', 'M 8 8 H 10.5 M 13.5 8 H 16 M 8 12 H 10.5 M 13.5 12 H 16', 'M 10 20.5 V 16.6 Q 10 15.4 11.2 15.4 H 12.8 Q 14 15.4 14 16.6 V 20.5'], solid: ['M 6.5 3 H 17.5 Q 20.5 3 20.5 6 V 20 Q 20.5 21 19.5 21 H 4.5 Q 3.5 21 3.5 20 V 6 Q 3.5 3 6.5 3 Z M 7.5 8 A 0.8 0.8 0 0 0 8.3 8.8 H 10.2 A 0.8 0.8 0 0 0 10.2 7.2 H 8.3 A 0.8 0.8 0 0 0 7.5 8 Z M 13 8 A 0.8 0.8 0 0 0 13.8 8.8 H 15.7 A 0.8 0.8 0 0 0 15.7 7.2 H 13.8 A 0.8 0.8 0 0 0 13 8 Z M 7.5 12 A 0.8 0.8 0 0 0 8.3 12.8 H 10.2 A 0.8 0.8 0 0 0 10.2 11.2 H 8.3 A 0.8 0.8 0 0 0 7.5 12 Z M 13 12 A 0.8 0.8 0 0 0 13.8 12.8 H 15.7 A 0.8 0.8 0 0 0 15.7 11.2 H 13.8 A 0.8 0.8 0 0 0 13 12 Z M 9.8 19.3 H 14.2 V 16.4 Q 14.2 15 12.8 15 H 11.2 Q 9.8 15 9.8 16.4 Z'] },
+      { name: 'Operations', label: 'Vận hành', line: ['M 8.62 6.16 Q 9.87 5.44 10.05 4.21 Q 10.24 2.97 12.0 2.97 Q 13.76 2.97 13.95 4.21 Q 14.13 5.44 15.38 6.16 Q 16.62 6.87 17.78 6.42 Q 18.94 5.96 19.82 7.48 Q 20.7 9.0 19.73 9.79 Q 18.75 10.57 18.75 12.0 Q 18.75 13.43 19.73 14.21 Q 20.7 15.0 19.82 16.52 Q 18.94 18.04 17.78 17.59 Q 16.62 17.13 15.38 17.84 Q 14.13 18.56 13.95 19.8 Q 13.76 21.03 12.0 21.03 Q 10.24 21.03 10.05 19.8 Q 9.87 18.56 8.62 17.84 Q 7.38 17.13 6.22 17.59 Q 5.06 18.04 4.18 16.52 Q 3.3 15.0 4.28 14.21 Q 5.25 13.43 5.25 12.0 Q 5.25 10.57 4.28 9.79 Q 3.3 9.0 4.18 7.48 Q 5.06 5.96 6.22 6.42 Q 7.38 6.87 8.62 6.16 Z', 'M 12 9 A 3 3 0 1 0 12 15 A 3 3 0 1 0 12 9 Z'], solid: ['M 8.62 6.16 Q 9.87 5.44 10.05 4.21 Q 10.24 2.97 12.0 2.97 Q 13.76 2.97 13.95 4.21 Q 14.13 5.44 15.38 6.16 Q 16.62 6.87 17.78 6.42 Q 18.94 5.96 19.82 7.48 Q 20.7 9.0 19.73 9.79 Q 18.75 10.57 18.75 12.0 Q 18.75 13.43 19.73 14.21 Q 20.7 15.0 19.82 16.52 Q 18.94 18.04 17.78 17.59 Q 16.62 17.13 15.38 17.84 Q 14.13 18.56 13.95 19.8 Q 13.76 21.03 12.0 21.03 Q 10.24 21.03 10.05 19.8 Q 9.87 18.56 8.62 17.84 Q 7.38 17.13 6.22 17.59 Q 5.06 18.04 4.18 16.52 Q 3.3 15.0 4.28 14.21 Q 5.25 13.43 5.25 12.0 Q 5.25 10.57 4.28 9.79 Q 3.3 9.0 4.18 7.48 Q 5.06 5.96 6.22 6.42 Q 7.38 6.87 8.62 6.16 Z M 12 8.7 A 3.3 3.3 0 1 0 12 15.3 A 3.3 3.3 0 1 0 12 8.7 Z'] },
+      { name: 'Finance', label: 'Tài chính', line: ['M 6.5 5 H 17.5 Q 20.5 5 20.5 8 V 16 Q 20.5 19 17.5 19 H 6.5 Q 3.5 19 3.5 16 V 8 Q 3.5 5 6.5 5 Z', 'M 20.5 9.5 H 15.5 Q 13.8 9.5 13.8 11.2 V 12.8 Q 13.8 14.5 15.5 14.5 H 20.5', 'M 16.2 12 H 16.25', 'M 7 8.8 H 11.5'], solid: ['M 6.5 4.5 H 17.5 Q 21 4.5 21 8 V 9.4 H 15.4 Q 13.2 9.4 13.2 11.6 V 12.4 Q 13.2 14.6 15.4 14.6 H 21 V 16 Q 21 19.5 17.5 19.5 H 6.5 Q 3 19.5 3 16 V 8 Q 3 4.5 6.5 4.5 Z M 6.8 8.2 Q 6.8 9 7.6 9 H 11.4 Q 12.2 9 12.2 8.2 Q 12.2 7.4 11.4 7.4 H 7.6 Q 6.8 7.4 6.8 8.2 Z M 16.5 10.6 A 1.4 1.4 0 0 0 16.5 13.4 H 19.8 A 1.4 1.4 0 0 0 19.8 10.6 Z'] },
+      { name: 'AdminShield', label: 'Admin', line: ['M 12 3.2 Q 16 4.6 19.5 5.2 V 11.4 C 19.5 16.1 16.2 19.2 12 20.8 C 7.8 19.2 4.5 16.1 4.5 11.4 V 5.2 Q 8 4.6 12 3.2 Z', 'M 9.1 12.2 L 11.1 14.2 L 15.1 10.1'], solid: ['M 12 2.8 Q 16.2 4.3 20 5 V 11.4 C 20 16.5 16.4 19.7 12 21.3 C 7.6 19.7 4 16.5 4 11.4 V 5 Q 7.8 4.3 12 2.8 Z M 8.4 12.2 L 9.6 11.0 L 11.1 12.5 L 14.7 8.9 L 15.9 10.1 L 11.1 14.9 Z'] },
+      { name: 'User', label: 'Tài khoản', line: ['M 12 4.2 A 3.6 3.6 0 1 0 12 11.4 A 3.6 3.6 0 1 0 12 4.2 Z', 'M 5.5 19.5 C 5.5 16.1 8.4 14.2 12 14.2 C 15.6 14.2 18.5 16.1 18.5 19.5'], solid: ['M 12 3.8 A 3.9 3.9 0 1 0 12 11.6 A 3.9 3.9 0 1 0 12 3.8 Z M 5 18.8 C 5 15.4 8.1 13.7 12 13.7 C 15.9 13.7 19 15.4 19 18.8 Q 19 20.5 17 20.5 H 7 Q 5 20.5 5 18.8 Z'] },
+      { name: 'People', label: 'Thành viên', line: ['M 9.5 4.8 A 3.2 3.2 0 1 0 9.5 11.2 A 3.2 3.2 0 1 0 9.5 4.8 Z', 'M 4 19 C 4 16 6.4 14.2 9.5 14.2 C 12.6 14.2 15 16 15 19', 'M 16.2 5.8 A 2.5 2.5 0 1 1 16.2 10.8', 'M 16.8 14.4 C 18.8 14.9 20.2 16.5 20.2 19'], solid: ['M 9.5 4.4 A 3.5 3.5 0 1 0 9.5 11.4 A 3.5 3.5 0 1 0 9.5 4.4 Z M 3.5 18.6 C 3.5 15.5 6.2 13.8 9.5 13.8 C 12.8 13.8 15.5 15.5 15.5 18.6 Q 15.5 20 13.9 20 H 5.1 Q 3.5 20 3.5 18.6 Z M 16 5.4 A 2.8 2.8 0 1 0 16 11 A 2.8 2.8 0 1 0 16 5.4 Z M 16.2 13.8 C 18.9 14.2 20.7 15.8 20.7 18.4 Q 20.7 19.6 19.4 19.6 H 16.9 Q 16.9 16.3 15.4 14.6 Q 15.8 14.1 16.2 13.8 Z'] },
+      { name: 'Bell', label: 'Thông báo', line: ['M 12 3.2 V 4.8', 'M 6.5 15 V 10.3 A 5.5 5.5 0 0 1 17.5 10.3 V 15 L 19 17.3 H 5 L 6.5 15 Z', 'M 10 18.7 Q 12 20.9 14 18.7'], solid: ['M 12 2.8 Q 12.8 2.8 12.8 3.6 V 4.4 A 5.8 5.8 0 0 1 18 10.2 V 14.7 L 19.5 16.9 Q 19.9 17.6 19 17.8 H 5 Q 4.1 17.6 4.5 16.9 L 6 14.7 V 10.2 A 5.8 5.8 0 0 1 11.2 4.4 V 3.6 Q 11.2 2.8 12 2.8 Z M 9.8 18.9 H 14.2 A 2.2 2.2 0 0 1 9.8 18.9 Z'] },
+      { name: 'Alert', label: 'Sự cố', line: ['M 10.3 4.8 Q 12 2.3 13.7 4.8 L 20.2 16.3 Q 21.7 19 18.7 19 H 5.3 Q 2.3 19 3.8 16.3 Z', 'M 12 9.2 V 13.2', 'M 12 16 H 12.05'], solid: ['M 10 4.5 Q 12 1.7 14 4.5 L 20.6 16.2 Q 22.3 19.4 18.8 19.4 H 5.2 Q 1.7 19.4 3.4 16.2 Z M 11.2 9 V 13.2 A 0.8 0.8 0 0 0 12.8 13.2 V 9 A 0.8 0.8 0 0 0 11.2 9 Z M 12 15.1 A 1 1 0 1 0 12 17.1 A 1 1 0 1 0 12 15.1 Z'] },
+      { name: 'Task', label: 'Công việc', line: ['M 8 3.5 H 16 Q 20.5 3.5 20.5 8 V 16 Q 20.5 20.5 16 20.5 H 8 Q 3.5 20.5 3.5 16 V 8 Q 3.5 3.5 8 3.5 Z', 'M 8.6 12.3 L 10.9 14.6 L 15.6 9.8'], solid: ['M 8 3 H 16 Q 21 3 21 8 V 16 Q 21 21 16 21 H 8 Q 3 21 3 16 V 8 Q 3 3 8 3 Z M 8.4 12.2 L 9.6 11.0 L 11.1 12.5 L 14.7 8.9 L 15.9 10.1 L 11.1 14.9 Z'] },
+      { name: 'Document', label: 'Tài liệu', line: ['M 8 3.5 H 16 Q 19 3.5 19 6.5 V 17.5 Q 19 20.5 16 20.5 H 8 Q 5 20.5 5 17.5 V 6.5 Q 5 3.5 8 3.5 Z', 'M 8.8 8.5 H 15.2 M 8.8 12 H 15.2 M 8.8 15.5 H 12.6'], solid: ['M 8 3 H 16 Q 19.5 3 19.5 6.5 V 17.5 Q 19.5 21 16 21 H 8 Q 4.5 21 4.5 17.5 V 6.5 Q 4.5 3 8 3 Z M 8.2 8.5 Q 8.2 9.3 9 9.3 H 15 Q 15.8 9.3 15.8 8.5 Q 15.8 7.7 15 7.7 H 9 Q 8.2 7.7 8.2 8.5 Z M 8.2 12 Q 8.2 12.8 9 12.8 H 15 Q 15.8 12.8 15.8 12 Q 15.8 11.2 15 11.2 H 9 Q 8.2 11.2 8.2 12 Z M 8.2 15.5 Q 8.2 16.3 9 16.3 H 12.4 Q 13.2 16.3 13.2 15.5 Q 13.2 14.7 12.4 14.7 H 9 Q 8.2 14.7 8.2 15.5 Z'] },
+      { name: 'Calendar', label: 'Lịch hẹn', line: ['M 6.5 4.8 H 17.5 Q 20.5 4.8 20.5 7.8 V 17.5 Q 20.5 20.5 17.5 20.5 H 6.5 Q 3.5 20.5 3.5 17.5 V 7.8 Q 3.5 4.8 6.5 4.8 Z', 'M 8.5 3 V 6 M 15.5 3 V 6 M 3.5 9.5 H 20.5', 'M 8.5 13.8 H 10.2 M 13.8 13.8 H 15.5'], solid: ['M 8.5 2.5 Q 9.3 2.5 9.3 3.3 V 4.3 H 14.7 V 3.3 Q 14.7 2.5 15.5 2.5 Q 16.3 2.5 16.3 3.3 V 4.3 H 17.5 Q 21 4.3 21 7.8 V 17.5 Q 21 21 17.5 21 H 6.5 Q 3 21 3 17.5 V 7.8 Q 3 4.3 6.5 4.3 H 7.7 V 3.3 Q 7.7 2.5 8.5 2.5 Z M 4.6 8.8 V 10.3 H 19.4 V 8.8 Z M 7.5 14 A 1.1 1.1 0 1 0 9.7 14 A 1.1 1.1 0 1 0 7.5 14 Z M 11.4 14 A 1.1 1.1 0 1 0 13.6 14 A 1.1 1.1 0 1 0 11.4 14 Z'] },
+      { name: 'Lock', label: 'Bảo mật', line: ['M 8.2 10 V 7.5 A 3.8 3.8 0 0 1 15.8 7.5 V 10', 'M 7.5 10 H 16.5 Q 19.5 10 19.5 13 V 17.5 Q 19.5 20.5 16.5 20.5 H 7.5 Q 4.5 20.5 4.5 17.5 V 13 Q 4.5 10 7.5 10 Z', 'M 12 14.2 V 16.5'], solid: ['M 12 2.8 A 4.6 4.6 0 0 0 7.4 7.4 V 9.6 H 7.2 Q 4 9.6 4 12.8 V 17.6 Q 4 21 7.2 21 H 16.8 Q 20 21 20 17.6 V 12.8 Q 20 9.6 16.8 9.6 H 16.6 V 7.4 A 4.6 4.6 0 0 0 12 2.8 Z M 9.1 7.4 A 2.9 2.9 0 0 1 14.9 7.4 V 9.6 H 9.1 Z M 11.1 14.3 V 16.6 A 0.9 0.9 0 0 0 12.9 16.6 V 14.3 A 0.9 0.9 0 0 0 11.1 14.3 Z'] },
+      { name: 'Search', label: 'Tìm kiếm', line: ['M 11 4.2 A 6.8 6.8 0 1 0 11 17.8 A 6.8 6.8 0 1 0 11 4.2 Z', 'M 16.1 16.1 L 20.2 20.2'], solid: ['M 11 3.5 A 7.5 7.5 0 1 0 15.6 16.9 L 19.3 20.6 A 1.1 1.1 0 0 0 20.9 19 L 17.2 15.3 A 7.5 7.5 0 0 0 11 3.5 Z M 11 7.2 A 3.8 3.8 0 1 1 11 14.8 A 3.8 3.8 0 1 1 11 7.2 Z'] },
+      { name: 'Filter', label: 'Bộ lọc', line: ['M 4 6.5 H 7 M 11.5 6.5 H 20', 'M 9.2 4.5 A 2 2 0 1 0 9.2 8.5 A 2 2 0 1 0 9.2 4.5 Z', 'M 4 12 H 13 M 17.5 12 H 20', 'M 15.2 10 A 2 2 0 1 0 15.2 14 A 2 2 0 1 0 15.2 10 Z', 'M 4 17.5 H 8 M 12.5 17.5 H 20', 'M 10.2 15.5 A 2 2 0 1 0 10.2 19.5 A 2 2 0 1 0 10.2 15.5 Z'], solid: ['M 4 5.7 H 6.83 A 2.5 2.5 0 0 1 11.57 5.7 H 20 A 0.8 0.8 0 0 1 20 7.3 H 11.57 A 2.5 2.5 0 0 1 6.83 7.3 H 4 A 0.8 0.8 0 0 1 4 5.7 Z M 4 11.2 H 12.83 A 2.5 2.5 0 0 1 17.57 11.2 H 20 A 0.8 0.8 0 0 1 20 12.8 H 17.57 A 2.5 2.5 0 0 1 12.83 12.8 H 4 A 0.8 0.8 0 0 1 4 11.2 Z M 4 16.7 H 7.83 A 2.5 2.5 0 0 1 12.57 16.7 H 20 A 0.8 0.8 0 0 1 20 18.3 H 12.57 A 2.5 2.5 0 0 1 7.83 18.3 H 4 A 0.8 0.8 0 0 1 4 16.7 Z'] },
+      { name: 'PlusCircle', label: 'Thêm mới', line: ['M 12 3.2 A 8.8 8.8 0 1 0 12 20.8 A 8.8 8.8 0 1 0 12 3.2 Z', 'M 12 8.5 V 15.5 M 8.5 12 H 15.5'], solid: ['M 12 2.8 A 9.2 9.2 0 1 0 12 21.2 A 9.2 9.2 0 1 0 12 2.8 Z M 11.2 8.2 H 12.8 V 11.2 H 15.8 V 12.8 H 12.8 V 15.8 H 11.2 V 12.8 H 8.2 V 11.2 H 11.2 Z'] },
+      { name: 'Close', label: 'Đóng / Xóa', line: ['M 6.5 6.5 L 17.5 17.5', 'M 17.5 6.5 L 6.5 17.5'], solid: ['M 12 2.8 A 9.2 9.2 0 1 0 12 21.2 A 9.2 9.2 0 1 0 12 2.8 Z M 14.16 8.64 L 15.36 9.84 L 13.2 12.0 L 15.36 14.16 L 14.16 15.36 L 12.0 13.2 L 9.84 15.36 L 8.64 14.16 L 10.8 12.0 L 8.64 9.84 L 9.84 8.64 L 12.0 10.8 Z'] },
+      { name: 'ArrowBack', label: 'Quay lại', line: ['M 19 12 H 5.5', 'M 11 6.5 L 5.2 12 L 11 17.5'], solid: ['M 11.4 5.7 A 1.1 1.1 0 0 0 9.8 5.7 L 4.3 11.2 A 1.1 1.1 0 0 0 4.3 12.8 L 9.8 18.3 A 1.1 1.1 0 0 0 11.4 16.7 L 7.8 13.1 H 18.9 A 1.1 1.1 0 0 0 18.9 10.9 H 7.8 L 11.4 7.3 A 1.1 1.1 0 0 0 11.4 5.7 Z'] },
+      { name: 'ChevronRight', label: 'Chi tiết', line: ['M 9.5 6.5 L 15 12 L 9.5 17.5'], solid: ['M 9.1 5.6 A 1.2 1.2 0 0 1 10.8 5.6 L 16.4 11.2 A 1.2 1.2 0 0 1 16.4 12.8 L 10.8 18.4 A 1.2 1.2 0 0 1 9.1 16.7 L 13.8 12 L 9.1 7.3 A 1.2 1.2 0 0 1 9.1 5.6 Z'] },
+      { name: 'Edit', label: 'Cập nhật', line: ['M 14.6 5.4 Q 16.2 3.8 17.8 5.4 L 18.6 6.2 Q 20.2 7.8 18.6 9.4 L 9.6 18.4 L 5 19.2 L 5.8 14.6 Z', 'M 12.8 7.2 L 16.8 11.2'], solid: ['M 14.4 5 Q 16.3 3.1 18.2 5 L 19 5.8 Q 20.9 7.7 19 9.6 L 17.2 11.4 L 12.6 6.8 Z M 11.4 8 L 16 12.6 L 9.5 19.1 L 4.6 20 Q 4 20.1 4.1 19.4 L 5 14.5 Z'] },
+      { name: 'Delete', label: 'Xóa', line: ['M 9.2 5.6 V 4.3 Q 9.2 3.3 10.2 3.3 H 13.8 Q 14.8 3.3 14.8 4.3 V 5.6', 'M 4.5 6.2 H 19.5', 'M 6.5 6.2 L 7.4 18.5 Q 7.6 20.5 9.6 20.5 H 14.4 Q 16.4 20.5 16.6 18.5 L 17.5 6.2', 'M 10.2 10.2 V 16.5 M 13.8 10.2 V 16.5'], solid: ['M 9.2 3.2 H 14.8 Q 15.6 3.2 15.6 4 V 5.2 H 19.2 A 0.9 0.9 0 0 1 19.2 7 H 4.8 A 0.9 0.9 0 0 1 4.8 5.2 H 8.4 V 4 Q 8.4 3.2 9.2 3.2 Z M 6.4 8.2 H 17.6 L 16.8 18.6 Q 16.6 20.8 14.4 20.8 H 9.6 Q 7.4 20.8 7.2 18.6 Z M 9.4 11 V 16.8 A 0.8 0.8 0 0 0 11 16.8 V 11 A 0.8 0.8 0 0 0 9.4 11 Z M 13 11 V 16.8 A 0.8 0.8 0 0 0 14.6 16.8 V 11 A 0.8 0.8 0 0 0 13 11 Z'] },
+      { name: 'Image', label: 'Hình nền', line: ['M 7.5 3.5 H 16.5 Q 20.5 3.5 20.5 7.5 V 16.5 Q 20.5 20.5 16.5 20.5 H 7.5 Q 3.5 20.5 3.5 16.5 V 7.5 Q 3.5 3.5 7.5 3.5 Z', 'M 8.8 7.5 A 1.5 1.5 0 1 0 8.8 10.5 A 1.5 1.5 0 1 0 8.8 7.5 Z', 'M 4 17 L 8.9 12.4 Q 10.4 11 11.9 12.4 L 14.1 14.5 Q 15.2 15.5 16.3 14.4 L 20.2 10.8'], solid: ['M 7.5 3 H 16.5 Q 21 3 21 7.5 V 16.5 Q 21 21 16.5 21 H 7.5 Q 3 21 3 16.5 V 7.5 Q 3 3 7.5 3 Z M 8.8 6.8 A 1.8 1.8 0 1 0 8.8 10.4 A 1.8 1.8 0 1 0 8.8 6.8 Z M 4.6 17.6 Q 4.6 19.2 6.4 19.2 H 17.6 Q 19.4 19.2 19.4 17.6 V 12.2 L 16.2 15.2 Q 15 16.3 13.8 15.2 L 11.4 13 Q 10.2 11.9 9 13 Z'] },
+      { name: 'CheckCircle', label: 'Hoàn tất', line: ['M 12 3.2 A 8.8 8.8 0 1 0 12 20.8 A 8.8 8.8 0 1 0 12 3.2 Z', 'M 8.6 12.3 L 10.9 14.6 L 15.6 9.8'], solid: ['M 12 2.8 A 9.2 9.2 0 1 0 12 21.2 A 9.2 9.2 0 1 0 12 2.8 Z M 8.4 12.2 L 9.6 11.0 L 11.1 12.5 L 14.7 8.9 L 15.9 10.1 L 11.1 14.9 Z'] },
+      { name: 'Chart', label: 'Thống kê', line: ['M 5 11.5 Q 5 10.3 6.2 10.3 H 7.8 Q 9 10.3 9 11.5 V 18.8 Q 9 20 7.8 20 H 6.2 Q 5 20 5 18.8 Z', 'M 10 5.5 Q 10 4.3 11.2 4.3 H 12.8 Q 14 4.3 14 5.5 V 18.8 Q 14 20 12.8 20 H 11.2 Q 10 20 10 18.8 Z', 'M 15 8.5 Q 15 7.3 16.2 7.3 H 17.8 Q 19 7.3 19 8.5 V 18.8 Q 19 20 17.8 20 H 16.2 Q 15 20 15 18.8 Z'], solid: ['M 4.6 11.5 Q 4.6 9.8 6.3 9.8 H 7.7 Q 9.4 9.8 9.4 11.5 V 18.8 Q 9.4 20.4 7.7 20.4 H 6.3 Q 4.6 20.4 4.6 18.8 Z M 9.6 5.5 Q 9.6 3.8 11.3 3.8 H 12.7 Q 14.4 3.8 14.4 5.5 V 18.8 Q 14.4 20.4 12.7 20.4 H 11.3 Q 9.6 20.4 9.6 18.8 Z M 14.6 8.5 Q 14.6 6.8 16.3 6.8 H 17.7 Q 19.4 6.8 19.4 8.5 V 18.8 Q 19.4 20.4 17.7 20.4 H 16.3 Q 14.6 20.4 14.6 18.8 Z'] },
+      { name: 'FireSafety', label: 'PCCC', line: ['M 12.4 3.2 C 12.4 3.2 18.2 8.2 18.2 13.6 A 6.2 6.2 0 1 1 5.8 13.6 C 5.8 10.6 7.5 8.1 9.2 6.8 C 9.1 8.4 10.2 9.6 11.4 9.5 C 11.1 7.3 11.7 4.8 12.4 3.2 Z', 'M 12 19.6 C 10.1 19.6 8.8 18.1 8.8 16.3 C 8.8 14.8 9.9 13.4 11.5 12.4 C 12.6 13.8 14.5 14.5 14.8 16.5 C 15.1 18.2 13.8 19.6 12 19.6 Z'], solid: ['M 12.4 2.8 C 12.4 2.8 18.6 8 18.6 13.7 A 6.6 6.6 0 1 1 5.4 13.7 C 5.4 10.4 7.3 7.8 9.2 6.4 C 9.1 8.2 10.2 9.5 11.4 9.4 C 11.1 7.1 11.7 4.5 12.4 2.8 Z M 11.6 12.2 C 9.8 13.3 8.8 14.8 8.8 16.3 C 8.8 18.1 10.2 19.4 12 19.4 C 13.8 19.4 15 18 14.7 16.3 C 14.4 14.5 12.6 13.7 11.6 12.2 Z'] },
+      { name: 'WaterSupply', label: 'Cấp nước', line: ['M 12 3.2 C 12 3.2 18.2 10.2 18.2 14.4 A 6.2 6.2 0 1 1 5.8 14.4 C 5.8 10.2 12 3.2 12 3.2 Z', 'M 9.2 14.6 A 3 3 0 0 0 11.8 17.5'], solid: ['M 12 2.8 C 12 2.8 18.6 10 18.6 14.4 A 6.6 6.6 0 1 1 5.4 14.4 C 5.4 10 12 2.8 12 2.8 Z M 8.5 14.5 A 0.75 0.75 0 0 1 10 14.5 A 2.1 2.1 0 0 0 11.9 16.6 A 0.75 0.75 0 0 1 11.9 18.1 A 3.6 3.6 0 0 1 8.5 14.5 Z'] },
+      { name: 'Drainage', label: 'Thoát nước', line: ['M 5.5 4.5 H 18.5 Q 20.5 4.5 20.5 6.5 V 7.5 Q 20.5 9.5 18.5 9.5 H 5.5 Q 3.5 9.5 3.5 7.5 V 6.5 Q 3.5 4.5 5.5 4.5 Z', 'M 8.5 6.2 V 7.8 M 12 6.2 V 7.8 M 15.5 6.2 V 7.8', 'M 8.5 12.2 V 14.4 M 12 12.2 V 15.2 M 15.5 12.2 V 14.4', 'M 4.5 18.8 Q 8.2 16.8 12 18.8 Q 15.8 20.8 19.5 18.8'], solid: ['M 5.5 4.2 H 18.5 Q 20.8 4.2 20.8 6.5 V 7.5 Q 20.8 9.8 18.5 9.8 H 5.5 Q 3.2 9.8 3.2 7.5 V 6.5 Q 3.2 4.2 5.5 4.2 Z M 7.8 6.2 V 7.8 A 0.7 0.7 0 0 0 9.2 7.8 V 6.2 A 0.7 0.7 0 0 0 7.8 6.2 Z M 11.3 6.2 V 7.8 A 0.7 0.7 0 0 0 12.7 7.8 V 6.2 A 0.7 0.7 0 0 0 11.3 6.2 Z M 14.8 6.2 V 7.8 A 0.7 0.7 0 0 0 16.2 7.8 V 6.2 A 0.7 0.7 0 0 0 14.8 6.2 Z M 7.6 12 V 14.4 A 0.9 0.9 0 0 0 9.4 14.4 V 12 A 0.9 0.9 0 0 0 7.6 12 Z M 11.1 12 V 15.2 A 0.9 0.9 0 0 0 12.9 15.2 V 12 A 0.9 0.9 0 0 0 11.1 12 Z M 14.6 12 V 14.4 A 0.9 0.9 0 0 0 16.4 14.4 V 12 A 0.9 0.9 0 0 0 14.6 12 Z M 4 18.2 Q 8 16 12 18.2 Q 16 20.4 20 18.2 A 0.9 0.9 0 0 1 20.8 19.8 Q 16 22.3 11.2 19.8 Q 8 18 4.8 19.8 A 0.9 0.9 0 0 1 4 18.2 Z'] },
+      { name: 'Electrical', label: 'Hệ thống điện', line: ['M 13.4 3.2 L 5.8 12.8 Q 5.2 13.6 6.2 13.6 H 11.4 L 10.2 20.8 L 18.2 10.8 Q 18.8 10 17.8 10 H 12.6 Z'], solid: ['M 13.6 2.8 Q 14.4 2.9 14.2 3.8 L 13 9.4 H 18 Q 19.4 9.4 18.6 10.6 L 10.6 20.8 Q 9.6 21.6 9.8 20.2 L 10.9 14.2 H 6 Q 4.6 14.2 5.4 13 Z'] },
+      { name: 'Lighting', label: 'Chiếu sáng', line: ['M 9.3 15.8 C 9.3 14.4 7.6 13.2 7.6 10.6 A 4.4 4.4 0 1 1 16.4 10.6 C 16.4 13.2 14.7 14.4 14.7 15.8 Z', 'M 9.6 18.2 H 14.4 M 10.5 20.4 H 13.5', 'M 12 3 V 4.3 M 5.5 6.2 L 6.4 7.1 M 18.5 6.2 L 17.6 7.1 M 3.5 10.8 H 4.8 M 19.2 10.8 H 20.5'], solid: ['M 12 5.7 A 4.9 4.9 0 0 0 7.1 10.6 C 7.1 13.5 8.9 14.7 8.9 16.1 Q 8.9 17 9.8 17 H 14.2 Q 15.1 17 15.1 16.1 C 15.1 14.7 16.9 13.5 16.9 10.6 A 4.9 4.9 0 0 0 12 5.7 Z M 9.8 10.5 A 2.2 2.2 0 0 1 12 8.3 A 0.7 0.7 0 0 1 12 9.7 A 0.8 0.8 0 0 0 11.2 10.5 A 0.7 0.7 0 0 1 9.8 10.5 Z M 9.6 18.2 H 14.4 A 0.8 0.8 0 0 1 14.4 19.8 H 9.6 A 0.8 0.8 0 0 1 9.6 18.2 Z M 11.2 2.8 V 4 A 0.8 0.8 0 0 0 12.8 4 V 2.8 A 0.8 0.8 0 0 0 11.2 2.8 Z M 5 5.8 L 6 6.8 A 0.8 0.8 0 0 0 7.1 5.7 L 6.1 4.7 A 0.8 0.8 0 0 0 5 5.8 Z M 17.9 4.7 L 16.9 5.7 A 0.8 0.8 0 0 0 18 6.8 L 19 5.8 A 0.8 0.8 0 0 0 17.9 4.7 Z'] },
+      { name: 'LightningProtection', label: 'Chống sét', line: ['M 12 3.5 V 16.2', 'M 10.2 6.6 L 12 3.5 L 13.8 6.6', 'M 7.5 5.4 Q 5.9 7.2 7.5 9 M 16.5 5.4 Q 18.1 7.2 16.5 9', 'M 7 16.4 H 17 M 9 18.7 H 15 M 11 21 H 13'], solid: ['M 11.3 3.4 Q 12 2.4 12.7 3.4 L 14.4 6.3 Q 14.8 7 14 7.4 Q 13.3 7.6 12.9 7 V 14.4 H 11.1 V 7 Q 10.7 7.6 10 7.4 Q 9.2 7 9.6 6.3 Z M 7.3 4.8 Q 8.3 5.2 7.8 6.1 Q 6.9 7.3 7.8 8.5 Q 8.3 9.4 7.3 9.8 Q 6.5 9.9 6 9.1 Q 4.7 7.3 6 5.5 Q 6.5 4.7 7.3 4.8 Z M 16.7 4.8 Q 17.5 4.7 18 5.5 Q 19.3 7.3 18 9.1 Q 17.5 9.9 16.7 9.8 Q 15.7 9.4 16.2 8.5 Q 17.1 7.3 16.2 6.1 Q 15.7 5.2 16.7 4.8 Z M 6.8 15.8 H 17.2 A 0.9 0.9 0 0 1 17.2 17.6 H 6.8 A 0.9 0.9 0 0 1 6.8 15.8 Z M 8.8 18.4 H 15.2 A 0.85 0.85 0 0 1 15.2 20.1 H 8.8 A 0.85 0.85 0 0 1 8.8 18.4 Z M 10.7 20.8 H 13.3 A 0.75 0.75 0 0 1 13.3 22.2 H 10.7 A 0.75 0.75 0 0 1 10.7 20.8 Z'] },
+      { name: 'FloodProtection', label: 'Chống ngập', line: ['M 6.5 12.6 V 7.8 Q 12 4.4 17.5 7.8 V 12.6 Q 12 14.4 6.5 12.6 Z', 'M 9.6 9.8 L 11.3 11.4 L 14.6 8.2', 'M 3.8 16.2 Q 6.6 14.5 9.4 16.2 T 15 16.2 T 20.2 16.2', 'M 3.8 19.6 Q 6.6 17.9 9.4 19.6 T 15 19.6 T 20.2 19.6'], solid: ['M 6.2 7.5 Q 12 3.8 17.8 7.5 V 12.6 Q 12 14.8 6.2 12.6 Z M 8.9 9.8 L 10 8.7 L 11.3 10 L 14.1 7.2 L 15.2 8.3 L 11.3 12.2 Z M 3.6 15.5 Q 6.6 13.6 9.6 15.5 Q 12 17 14.4 15.5 Q 17.4 13.6 20.4 15.5 A 0.85 0.85 0 0 1 19.6 17 Q 17.4 15.6 15.2 17 Q 12 19 8.8 17 Q 6.6 15.6 4.4 17 A 0.85 0.85 0 0 1 3.6 15.5 Z M 3.6 19.1 Q 6.6 17.2 9.6 19.1 Q 12 20.6 14.4 19.1 Q 17.4 17.2 20.4 19.1 A 0.85 0.85 0 0 1 19.6 20.6 Q 17.4 19.2 15.2 20.6 Q 12 22.6 8.8 20.6 Q 6.6 19.2 4.4 20.6 A 0.85 0.85 0 0 1 3.6 19.1 Z'] },
+      { name: 'WasteCollection', label: 'Thu gom rác', line: ['M 5.5 16.0 H 4.2 Q 2.8 16.0 2.8 14.6 V 11.6 Q 2.8 10.6 3.5 9.9 L 5.8 7.8 V 7.2 Q 5.8 5.6 7.4 5.6 H 12.8 Q 14.4 5.6 14.4 7.2 V 16.0', 'M 14.4 8.2 H 17.5 Q 18.7 8.2 19.3 9.3 L 20.2 11.3 L 20.7 11.7 Q 21.3 12.1 21.3 12.9 V 14.7 Q 21.3 16.0 20.0 16.0 H 19.7', 'M 9.3 16.0 H 15.9', 'M 5.8 7.8 V 13.4 M 8.3 9.1 H 12.0 M 8.3 12.0 H 12.0 M 14.4 11.7 H 20.3', 'M 7.4 14.8 A 2 2 0 1 0 7.4 18.8 A 2 2 0 1 0 7.4 14.8 Z', 'M 17.8 14.8 A 2 2 0 1 0 17.8 18.8 A 2 2 0 1 0 17.8 14.8 Z'], solid: ['M 5.0 15.8 H 4.0 Q 2.6 15.8 2.6 14.4 V 11.4 Q 2.6 10.3 3.4 9.5 L 5.6 7.4 V 7.0 Q 5.6 5.4 7.2 5.4 H 12.6 Q 14.0 5.4 14.0 6.8 V 15.8 H 9.8 A 2.6 2.6 0 0 0 5.0 15.8 Z M 7.6 7.9 H 11.8 A 0.7 0.7 0 0 1 11.8 9.3 H 7.6 A 0.7 0.7 0 0 1 7.6 7.9 Z M 7.6 11.0 H 11.8 A 0.7 0.7 0 0 1 11.8 12.4 H 7.6 A 0.7 0.7 0 0 1 7.6 11.0 Z M 14.8 8.0 H 17.6 Q 18.9 8.0 19.5 9.2 L 20.5 11.2 L 20.8 11.4 Q 21.5 11.9 21.5 12.8 V 14.6 Q 21.5 15.8 20.3 15.8 H 20.2 A 2.6 2.6 0 0 0 15.4 15.8 H 14.8 Z M 16.1 9.1 H 17.8 Q 18.3 9.1 18.6 9.6 L 19.4 11.1 Q 19.6 11.7 19.0 11.7 H 16.1 Q 15.7 11.7 15.7 11.3 V 9.5 Q 15.7 9.1 16.1 9.1 Z M 7.4 14.8 A 2.0 2.0 0 1 0 7.4 18.8 A 2.0 2.0 0 1 0 7.4 14.8 Z M 7.4 16.05 A 0.75 0.75 0 1 0 7.4 17.55 A 0.75 0.75 0 1 0 7.4 16.05 Z M 17.8 14.8 A 2.0 2.0 0 1 0 17.8 18.8 A 2.0 2.0 0 1 0 17.8 14.8 Z M 17.8 16.05 A 0.75 0.75 0 1 0 17.8 17.55 A 0.75 0.75 0 1 0 17.8 16.05 Z'] },
+      { name: 'Elevator', label: 'Thang máy', line: ['M 5.8 4.2 H 12.2 Q 14.2 4.2 14.2 6.2 V 17.8 Q 14.2 19.8 12.2 19.8 H 5.8 Q 3.8 19.8 3.8 17.8 V 6.2 Q 3.8 4.2 5.8 4.2 Z', 'M 9 4.2 V 19.8', 'M 18 9.8 V 5.2 M 16.2 7.1 L 18 5.2 L 19.8 7.1', 'M 18 14.2 V 18.8 M 16.2 16.9 L 18 18.8 L 19.8 16.9'], solid: ['M 5.8 3.8 H 12.2 Q 14.6 3.8 14.6 6.2 V 17.8 Q 14.6 20.2 12.2 20.2 H 5.8 Q 3.4 20.2 3.4 17.8 V 6.2 Q 3.4 3.8 5.8 3.8 Z M 8.3 6.2 V 17.8 A 0.7 0.7 0 0 0 9.7 17.8 V 6.2 A 0.7 0.7 0 0 0 8.3 6.2 Z M 18.2 5 Q 18.8 4.4 19.4 5 L 21 7.6 Q 21.4 8.4 20.5 8.4 H 17.1 Q 16.2 8.4 16.6 7.6 Z M 17.1 15.6 H 20.5 Q 21.4 15.6 21 16.4 L 19.4 19 Q 18.8 19.6 18.2 19 L 16.6 16.4 Q 16.2 15.6 17.1 15.6 Z'] },
+      { name: 'Ventilation', label: 'Thông gió', line: ['M 12 9.7 A 2.3 2.3 0 1 0 12 14.3 A 2.3 2.3 0 1 0 12 9.7 Z', 'M 12.0 9.7 Q 9.53 5.24 13.29 3.5 Q 17.11 7.51 13.39 10.17', 'M 13.99 13.15 Q 19.09 13.24 18.72 17.36 Q 13.33 18.67 12.89 14.12', 'M 10.01 13.15 Q 7.38 17.52 3.99 15.14 Q 5.56 9.82 9.72 11.71'], solid: ['M 12.0 9.2 Q 9.46 5.05 13.43 3.11 Q 17.48 7.65 13.85 9.89 A 2.8 2.8 0 0 1 14.42 13.4 Q 19.29 13.28 18.98 17.68 Q 13.03 18.92 12.9 14.65 A 2.8 2.8 0 0 1 9.58 13.4 Q 7.25 17.67 3.59 15.2 Q 5.49 9.43 9.25 11.45 A 2.8 2.8 0 0 1 12.0 9.2 Z M 12 10.6 A 1.4 1.4 0 1 0 12 13.4 A 1.4 1.4 0 1 0 12 10.6 Z'] },
+      { name: 'CameraSecurity', label: 'Camera an ninh', line: ['M 5.5 6.8 H 15.5 Q 17.5 6.8 17.5 8.8 V 12.8 Q 17.5 14.8 15.5 14.8 H 5.5 Q 3.5 14.8 3.5 12.8 V 8.8 Q 3.5 6.8 5.5 6.8 Z', 'M 17.5 9.2 L 20.2 7.8 Q 21 7.4 21 8.4 V 13.2 Q 21 14.2 20.2 13.8 L 17.5 12.4', 'M 6.5 14.8 V 18.8 H 10.5', 'M 12.8 9.2 A 1.6 1.6 0 1 0 12.8 12.4 A 1.6 1.6 0 1 0 12.8 9.2 Z'], solid: ['M 5.5 6.3 H 15.5 Q 17.6 6.3 17.9 8.2 L 20.3 7 Q 21.4 6.5 21.4 7.8 V 13.8 Q 21.4 15.1 20.3 14.6 L 17.9 13.4 Q 17.6 15.3 15.5 15.3 H 5.5 Q 3.2 15.3 3.2 13 V 8.6 Q 3.2 6.3 5.5 6.3 Z M 12.8 9 A 1.8 1.8 0 1 0 12.8 12.6 A 1.8 1.8 0 1 0 12.8 9 Z M 5.8 16.2 Q 5.8 19.6 8 19.6 H 11 A 0.9 0.9 0 0 0 11 17.8 H 8 Q 7.6 17.8 7.6 16.2 Z'] },
+      { name: 'CarParking', label: 'Car Parking', line: ['M 6.2 10.5 L 7.8 5.7 Q 8.4 4.2 10 4.2 H 14 Q 15.6 4.2 16.2 5.7 L 17.8 10.5', 'M 5 10.5 H 19 Q 20.5 10.5 20.5 12 V 16.4 Q 20.5 17.5 19.4 17.5 H 4.6 Q 3.5 17.5 3.5 16.4 V 12 Q 3.5 10.5 5 10.5 Z', 'M 5.5 17.5 V 19.2 Q 5.5 20.2 6.5 20.2 H 7.7 Q 8.7 20.2 8.7 19.2 V 17.5', 'M 15.3 17.5 V 19.2 Q 15.3 20.2 16.3 20.2 H 17.5 Q 18.5 20.2 18.5 19.2 V 17.5', 'M 7 14 H 7.05 M 17 14 H 17.05'], solid: ['M 9.8 3.8 H 14.2 Q 15.9 3.8 16.5 5.4 L 18.1 10.1 H 19 Q 21 10.1 21 12.1 V 16.4 Q 21 17.9 19.5 17.9 H 18.8 V 19.3 Q 18.8 20.6 17.5 20.6 H 16.2 Q 14.9 20.6 14.9 19.3 V 17.9 H 9.1 V 19.3 Q 9.1 20.6 7.8 20.6 H 6.5 Q 5.2 20.6 5.2 19.3 V 17.9 H 4.5 Q 3 17.9 3 16.4 V 12.1 Q 3 10.1 5 10.1 H 5.9 L 7.5 5.4 Q 8.1 3.8 9.8 3.8 Z M 8.6 5.8 L 7.5 9.8 H 16.5 L 15.4 5.8 Q 15 5.2 14.1 5.2 H 9.9 Q 9 5.2 8.6 5.8 Z M 6.2 13.8 A 1.2 1.2 0 1 0 8.6 13.8 A 1.2 1.2 0 1 0 6.2 13.8 Z M 15.4 13.8 A 1.2 1.2 0 1 0 17.8 13.8 A 1.2 1.2 0 1 0 15.4 13.8 Z'] },
+      { name: 'TelecomCable', label: 'Cáp viễn thông', line: ['M 12 10 V 20.2 M 9 20.2 L 12 12 L 15 20.2', 'M 12 6.9 A 1.6 1.6 0 1 0 12 10.1 A 1.6 1.6 0 1 0 12 6.9 Z', 'M 8.9 5.8 A 4.1 4.1 0 0 0 8.9 11.2 M 7.2 3.3 A 7 7 0 0 0 7.2 13.7', 'M 15.1 5.8 A 4.1 4.1 0 0 1 15.1 11.2 M 16.8 3.3 A 7 7 0 0 1 16.8 13.7'], solid: ['M 12 6.5 A 2 2 0 1 0 12 10.5 A 2 2 0 1 0 12 6.5 Z M 11.1 11.6 L 8.2 19.6 A 0.9 0.9 0 0 0 9.9 20.2 L 11.1 16.8 V 20.2 A 0.9 0.9 0 0 0 12.9 20.2 V 16.8 L 14.1 20.2 A 0.9 0.9 0 0 0 15.8 19.6 L 12.9 11.6 Q 12 11.2 11.1 11.6 Z M 8.36 11.78 A 4.9 4.9 0 0 1 8.36 5.22 A 0.8 0.8 0 0 1 9.55 6.29 A 3.3 3.3 0 0 0 9.55 10.71 A 0.8 0.8 0 0 1 8.36 11.78 Z M 6.78 14.3 A 7.8 7.8 0 0 1 6.78 2.7 A 0.8 0.8 0 0 1 7.85 3.89 A 6.2 6.2 0 0 0 7.85 13.11 A 0.8 0.8 0 0 1 6.78 14.3 Z M 15.64 5.22 A 4.9 4.9 0 0 1 15.64 11.78 A 0.8 0.8 0 0 1 14.45 10.71 A 3.3 3.3 0 0 0 14.45 6.29 A 0.8 0.8 0 0 1 15.64 5.22 Z M 17.22 2.7 A 7.8 7.8 0 0 1 17.22 14.3 A 0.8 0.8 0 0 1 16.15 13.11 A 6.2 6.2 0 0 0 16.15 3.89 A 0.8 0.8 0 0 1 17.22 2.7 Z'] },
+      { name: 'InternetNetwork', label: 'Mạng internet', line: ['M 3.8 9.2 A 11.6 11.6 0 0 1 20.2 9.2', 'M 6.5 12 A 7.8 7.8 0 0 1 17.5 12', 'M 9.2 14.8 A 4 4 0 0 1 14.8 14.8', 'M 12 18 H 12.05'], solid: ['M 3.02 8.52 A 12.7 12.7 0 0 1 20.98 8.52 A 1.1 1.1 0 0 1 19.42 10.08 A 10.5 10.5 0 0 0 4.58 10.08 A 1.1 1.1 0 0 1 3.02 8.52 Z M 5.71 11.21 A 8.9 8.9 0 0 1 18.29 11.21 A 1.1 1.1 0 0 1 16.74 12.76 A 6.7 6.7 0 0 0 7.26 12.76 A 1.1 1.1 0 0 1 5.71 11.21 Z M 8.39 13.89 A 5.1 5.1 0 0 1 15.61 13.89 A 1.0 1.0 0 0 1 14.19 15.31 A 3.1 3.1 0 0 0 9.81 15.31 A 1.0 1.0 0 0 1 8.39 13.89 Z M 12 16.5 A 1.8 1.8 0 1 0 12 20.1 A 1.8 1.8 0 1 0 12 16.5 Z'] },
+      { name: 'PublicAudio', label: 'Âm thanh tiện ích', line: ['M 11 6.4 L 7.2 9.4 H 4.8 Q 3.5 9.4 3.5 10.7 V 13.3 Q 3.5 14.6 4.8 14.6 H 7.2 L 11 17.6 Q 12.2 18.4 12.2 16.9 V 7.1 Q 12.2 5.6 11 6.4 Z', 'M 15.4 9 A 4.2 4.2 0 0 1 15.4 15', 'M 17.8 6.4 A 7.6 7.6 0 0 1 17.8 17.6'], solid: ['M 10.8 5.9 Q 12.6 4.7 12.6 6.8 V 17.2 Q 12.6 19.3 10.8 18.1 L 6.9 15 H 4.8 Q 3.1 15 3.1 13.3 V 10.7 Q 3.1 9 4.8 9 H 6.9 Z M 16.02 8.18 A 5.4 5.4 0 0 1 16.02 15.82 A 0.9 0.9 0 0 1 14.75 14.55 A 3.6 3.6 0 0 0 14.75 9.45 A 0.9 0.9 0 0 1 16.02 8.18 Z M 17.73 5.41 A 8.6 8.6 0 0 1 17.73 18.59 A 0.9 0.9 0 0 1 16.57 17.21 A 6.8 6.8 0 0 0 16.57 6.79 A 0.9 0.9 0 0 1 17.73 5.41 Z'] },
+      { name: 'Greenery', label: 'Cây xanh', line: ['M 12 3.5 C 8.6 3.5 6.4 6 6.9 8.9 C 4.9 9.7 3.8 11.8 4.5 13.9 C 5.2 16.1 7.6 16.8 9.6 16.4 H 14.4 C 16.4 16.8 18.8 16.1 19.5 13.9 C 20.2 11.8 19.1 9.7 17.1 8.9 C 17.6 6 15.4 3.5 12 3.5 Z', 'M 12 11.5 V 20.5 M 12 14.6 L 14.5 12.2 M 8.8 20.5 H 15.2'], solid: ['M 12 3.1 C 8.4 3.1 6 5.8 6.5 8.8 C 4.4 9.7 3.3 12 4.1 14.3 C 4.8 16.6 7.4 17.3 9.5 16.8 H 14.5 C 16.6 17.3 19.2 16.6 19.9 14.3 C 20.7 12 19.6 9.7 17.5 8.8 C 18 5.8 15.6 3.1 12 3.1 Z M 11.2 11.4 V 15.6 A 0.8 0.8 0 0 0 12.8 15.6 V 11.4 A 0.8 0.8 0 0 0 11.2 11.4 Z M 11.1 17.6 V 19.6 H 9 A 0.8 0.8 0 0 0 9 21.2 H 15 A 0.8 0.8 0 0 0 15 19.6 H 12.9 V 17.6 Z'] },
+      { name: 'CommunityRoom', label: 'Phòng cộng đồng', line: ['M 3.5 9.2 L 10.8 4.2 Q 12 3.4 13.2 4.2 L 20.5 9.2', 'M 5 8.2 V 18.5 Q 5 20.5 7 20.5 H 17 Q 19 20.5 19 18.5 V 8.2', 'M 9.4 11 A 1.5 1.5 0 1 0 9.4 14 A 1.5 1.5 0 1 0 9.4 11 Z', 'M 14.6 11 A 1.5 1.5 0 1 0 14.6 14 A 1.5 1.5 0 1 0 14.6 11 Z', 'M 7 18 C 7 16.2 8.1 15.3 9.4 15.3 C 10.7 15.3 11.8 16.2 11.8 18', 'M 12.2 18 C 12.2 16.2 13.3 15.3 14.6 15.3 C 15.9 15.3 17 16.2 17 18'], solid: ['M 10.6 3.6 Q 12 2.6 13.4 3.6 L 20.6 8.8 Q 21.3 9.4 20.9 10.2 Q 20.5 10.9 19.6 10.9 H 19.3 V 18.4 Q 19.3 21 16.7 21 H 7.3 Q 4.7 21 4.7 18.4 V 10.9 H 4.4 Q 3.5 10.9 3.1 10.2 Q 2.7 9.4 3.4 8.8 Z M 9.3 10.3 A 1.6 1.6 0 1 0 9.3 13.5 A 1.6 1.6 0 1 0 9.3 10.3 Z M 14.7 10.3 A 1.6 1.6 0 1 0 14.7 13.5 A 1.6 1.6 0 1 0 14.7 10.3 Z M 6.8 18 C 6.8 16 7.9 14.9 9.3 14.9 C 10.7 14.9 11.7 16 11.7 18 Q 11.7 18.8 10.9 18.8 H 7.6 Q 6.8 18.8 6.8 18 Z M 12.3 18 C 12.3 16 13.3 14.9 14.7 14.9 C 16.1 14.9 17.2 16 17.2 18 Q 17.2 18.8 16.4 18.8 H 13.1 Q 12.3 18.8 12.3 18 Z'] },
+      { name: 'ServiceZone', label: 'Khu vực dịch vụ', line: ['M 5.2 4.2 H 18.8 Q 20 4.2 20.3 5.3 L 21 8.6 Q 21 10.5 18.8 10.5 Q 17 10.5 16.4 9.1 Q 15.8 10.5 14.1 10.5 Q 12.5 10.5 12 9.1 Q 11.5 10.5 9.9 10.5 Q 8.2 10.5 7.6 9.1 Q 7 10.5 5.2 10.5 Q 3 10.5 3 8.6 L 3.7 5.3 Q 4 4.2 5.2 4.2 Z', 'M 5 10.5 V 18.5 Q 5 20.5 7 20.5 H 17 Q 19 20.5 19 18.5 V 10.5', 'M 9.8 20.5 V 14.8 Q 9.8 13.6 11 13.6 H 13 Q 14.2 13.6 14.2 14.8 V 20.5'], solid: ['M 5.2 3.8 H 18.8 Q 20.2 3.8 20.5 5 L 21.3 8.6 Q 21.3 10.8 18.8 10.8 Q 17 10.8 16.4 9.4 Q 15.8 10.8 14.1 10.8 Q 12.5 10.8 12 9.4 Q 11.5 10.8 9.9 10.8 Q 8.2 10.8 7.6 9.4 Q 7 10.8 5.2 10.8 Q 2.7 10.8 2.7 8.6 L 3.5 5 Q 3.8 3.8 5.2 3.8 Z M 4.8 11.8 H 19.2 V 18.5 Q 19.2 20.8 16.9 20.8 H 14.4 V 15 Q 14.4 13.6 13 13.6 H 11 Q 9.6 13.6 9.6 15 V 20.8 H 7.1 Q 4.8 20.8 4.8 18.5 Z'] },
+    ];
+
+    const NAV_TABS = [
+      { id: 'Home', label: 'Trang chính', screenTitle: 'Trang chính' },
+      { id: 'Building', label: 'Tòa nhà', screenTitle: 'Tòa nhà' },
+      { id: 'Operations', label: 'Quản trị', screenTitle: 'Quản trị', badge: true },
+      { id: 'Finance', label: 'Tài chính', screenTitle: 'Tài chính & Biểu quyết' },
+      { id: 'AdminShield', label: 'Admin', screenTitle: 'Quản lý Admin' },
+    ];
+
+    let isDark = false;
+    let isLoadingBtn = false;
+    let voteYes = 3;
+    let isExpanded = true;
+    let toastTimer = null;
+    let iconViewMode = 'both';
+    let demoNavActive = 'Home';
+    let phoneNavActive = 'Finance';
+
+    function renderSvg(iconName, variant, size = 24) {
+      const icon = BQT_ICONS.find(i => i.name === iconName) || BQT_ICONS[0];
+      if (variant === 'solid') {
+        const paths = icon.solid.map(d => `<path d="${d}" fill="currentColor" fill-rule="evenodd"/>`).join('');
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths}</svg>`;
+      }
+      const paths = icon.line.map(d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${paths}</svg>`;
+    }
+
+    function renderIconGrid() {
+      const grid = document.getElementById('iconGrid');
+      if (!grid) return;
+      grid.innerHTML = BQT_ICONS.map(ic => {
+        const showLine = iconViewMode === 'both' || iconViewMode === 'line';
+        const showSolid = iconViewMode === 'both' || iconViewMode === 'solid';
+        const copyTarget = iconViewMode === 'solid' ? `BqtIcons.${ic.name}.solid` : `BqtIcons.${ic.name}.line`;
+        return `
+          <div class="icon-card" onclick="copyText('${copyTarget}')">
+            <div class="icon-preview-row">
+              ${showLine ? `<div class="icon-preview-pill" title="Line (1.5dp)">${renderSvg(ic.name, 'line', 24)}</div>` : ''}
+              ${showSolid ? `<div class="icon-preview-pill solid-accent" title="Solid">${renderSvg(ic.name, 'solid', 24)}</div>` : ''}
+            </div>
+            <div class="icon-meta">
+              <div class="icon-name">${ic.name}</div>
+              <div class="icon-tag">${ic.label}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderNavBars() {
+      const demoEl = document.getElementById('demoNavBar');
+      if (demoEl) {
+        demoEl.innerHTML = NAV_TABS.map(tab => {
+          const active = tab.id === demoNavActive;
+          return `
+            <button class="bqt-nav-item ${active ? 'active' : ''}" type="button" onclick="selectDemoNav('${tab.id}', '${tab.label}')">
+              ${tab.badge ? '<span class="bqt-nav-badge"></span>' : ''}
+              ${renderSvg(tab.id, active ? 'solid' : 'line', 24)}
+              <span>${tab.label}</span>
+            </button>
+          `;
+        }).join('');
+      }
+      const phoneEl = document.getElementById('phoneNavBar');
+      if (phoneEl) {
+        phoneEl.innerHTML = NAV_TABS.map(tab => {
+          const active = tab.id === phoneNavActive;
+          return `
+            <button class="bqt-nav-item ${active ? 'active' : ''}" type="button" onclick="selectPhoneNav('${tab.id}', '${tab.screenTitle}')">
+              ${tab.badge ? '<span class="bqt-nav-badge"></span>' : ''}
+              ${renderSvg(tab.id, active ? 'solid' : 'line', 24)}
+              <span>${tab.label}</span>
+            </button>
+          `;
+        }).join('');
+      }
+    }
+
+    function setIconViewMode(btn, mode) {
+      selectSeg(btn);
+      iconViewMode = mode;
+      renderIconGrid();
+    }
+
+    function selectDemoNav(id, label) {
+      demoNavActive = id;
+      renderNavBars();
+      showToast('Tab: ' + label + ' (Active = Solid, Inactive = Line 1.5dp)');
+    }
+
+    function selectPhoneNav(id, title) {
+      phoneNavActive = id;
+      renderNavBars();
+      document.getElementById('phoneScreenTitle').textContent = title;
+    }
+
+    function renderAll() {
+      const swatchesEl = document.getElementById('coreSwatches');
+      swatchesEl.innerHTML = CORE_SWATCHES.map(s => {
+        const hex = isDark ? s.dark : s.light;
+        return `
+          <div class="swatch-card" onclick="copyText('${s.name}: ${hex}')">
+            <div class="swatch-color" style="background:${hex};">
+              <span class="swatch-hex-badge">${hex}</span>
+            </div>
+            <div class="swatch-meta">
+              <div class="swatch-name"><code>${s.name}</code></div>
+              <div class="swatch-desc">${s.desc}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const statusEl = document.getElementById('statusGroups');
+      statusEl.innerHTML = STATUS_GROUPS.map(g => `
+        <div class="status-group-card">
+          <div style="font-size:14px;font-weight:600;">${g.title}</div>
+          <div class="status-triplet">
+            <div class="status-chip-swatch" style="background:var(${g.solid});color:${g.onSolid};" onclick="copyText('${g.solid}')">${g.custom ? 'Quỹ' : 'Solid'}</div>
+            <div class="status-chip-swatch" style="background:var(${g.subtle});color:${g.onSubtle.startsWith('--') ? `var(${g.onSubtle})` : g.onSubtle};border-color:${g.custom ? 'transparent' : `var(${g.border})`};border-width:${g.custom ? '1px' : '1.5px'};" onclick="copyText('${g.subtle}')">${g.custom ? 'Thu' : 'Subtle'}</div>
+            <div class="status-chip-swatch" style="background:var(${g.border});color:${g.custom ? '#FFFFFF' : 'var(--text-primary)'};" onclick="copyText('${g.border}')">${g.custom ? 'Chi (#F37021)' : 'Border'}</div>
+          </div>
+          <div style="font-size:12px;color:var(--text-tertiary);">Hex: <code>${isDark ? g.d : g.l}</code></div>
+        </div>
+      `).join('');
+
+      document.getElementById('typographyList').innerHTML = TYPOGRAPHY.map(t => `
+        <div class="type-row">
+          <div>
+            <div class="type-token-name">BqtTheme.typography.${t.token}</div>
+            <div class="type-spec">${t.spec}</div>
+          </div>
+          <div class="tabular" style="${t.style}">${t.sample}</div>
+        </div>
+      `).join('');
+
+      document.getElementById('spacingList').innerHTML = SPACING.map(s => `
+        <div style="display:flex;align-items:center;gap:12px;" onclick="copyText('${s.token}: ${s.px}dp')">
+          <code style="width:76px;text-align:center;">${s.token}</code>
+          <div style="width:${s.px * 3}px;height:14px;border-radius:var(--radius-sm);background:var(--brand-primary);"></div>
+          <span class="tabular" style="font-size:13px;font-weight:600;">${s.px}dp</span>
+          <span style="font-size:12px;color:var(--text-tertiary);">${s.note}</span>
+        </div>
+      `).join('');
+
+      document.getElementById('radiusGrid').innerHTML = RADII.map(r => `
+        <div onclick="copyText('${r.name}: ${r.val}')" style="cursor:pointer;background:var(--bg-surface-subtle);border:1.5px solid var(--brand-primary);border-radius:${r.val};padding:14px 8px;text-align:center;">
+          <div style="font-size:12px;font-weight:600;">${r.name}</div>
+        </div>
+      `).join('');
+    }
+
+    function toggleTheme() {
+      isDark = !isDark;
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      document.getElementById('themeToggleBtn').textContent = isDark ? '☀️ Chế độ sáng (Light)' : '🌙 Chế độ tối (Dark)';
+      renderAll();
+      showToast(isDark ? 'Đã chuyển sang DarkBqtColors' : 'Đã chuyển sang LightBqtColors');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+      showToast('Đã chọn token: ' + text);
+    }
+
+    function toggleButtonLoading() {
+      isLoadingBtn = !isLoadingBtn;
+      const btn = document.getElementById('demoPrimaryBtn');
+      if (isLoadingBtn) {
+        btn.innerHTML = '<span class="spinner"></span> Đang xử lý…';
+      } else {
+        btn.textContent = 'Phê duyệt nghị quyết';
+      }
+    }
+
+    function selectSeg(btn) {
+      btn.parentElement.querySelectorAll('.bqt-seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function toggleChip(btn) {
+      btn.parentElement.querySelectorAll('.bqt-chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+
+    function castVote(approve) {
+      voteYes = approve ? Math.min(5, voteYes + 1) : Math.max(0, voteYes - 1);
+      const pct = Math.round((voteYes / 5) * 100);
+      document.getElementById('voteProgressBar').style.width = pct + '%';
+      document.getElementById('voteProgressLabel').textContent = `${voteYes}/5 thành viên đồng ý (${pct}%)`;
+      const pill = document.getElementById('voteStatusPill');
+      if (voteYes >= 4) {
+        pill.className = 'bqt-pill tone-success';
+        pill.textContent = 'Đủ tỷ lệ thông qua';
+      } else if (voteYes <= 1) {
+        pill.className = 'bqt-pill tone-danger';
+        pill.textContent = 'Không thông qua';
+      } else {
+        pill.className = 'bqt-pill tone-governance';
+        pill.textContent = 'Đang biểu quyết';
+      }
+      showToast(approve ? 'Đã ghi nhận phiếu Phê duyệt' : 'Đã ghi nhận phiếu Từ chối');
+    }
+
+    function toggleCollapse() {
+      isExpanded = !isExpanded;
+      document.getElementById('collapsibleBody').style.display = isExpanded ? 'flex' : 'none';
+      document.getElementById('collapseLabel').textContent = isExpanded ? 'Thu gọn' : 'Mở rộng';
+    }
+
+    function filterTasks(btn, cat) {
+      toggleChip(btn);
+      document.querySelectorAll('.task-item').forEach(el => {
+        el.style.display = (cat === 'all' || el.dataset.cat === cat) ? 'flex' : 'none';
+      });
+    }
+
+    function openSheet() { document.getElementById('bottomSheet').classList.add('open'); }
+    function closeSheet() { document.getElementById('bottomSheet').classList.remove('open'); }
+    function saveSheet() {
+      closeSheet();
+      showToast('Đã lưu hạn mức quỹ năm 2026');
+    }
+
+    function clearInput(id) {
+      const inp = document.getElementById(id);
+      if (!inp) return;
+      inp.value = '';
+      inp.closest('.bqt-input-wrap')?.classList.remove('has-value');
+      inp.focus();
+    }
+
+    function initInputs() {
+      document.querySelectorAll('.bqt-input-wrap .bqt-input').forEach(inp => {
+        const wrap = inp.closest('.bqt-input-wrap');
+        const clr = wrap?.querySelector('.bqt-input-clear');
+        if (clr) clr.innerHTML = renderSvg('Close', 'line', 18);
+        const sync = () => wrap?.classList.toggle('has-value', inp.value.length > 0);
+        inp.addEventListener('input', sync);
+        sync();
+      });
+    }
+
+    renderAll();
+    renderIconGrid();
+    renderNavBars();
+    initInputs();
+  </script>
+</body>
+</html>

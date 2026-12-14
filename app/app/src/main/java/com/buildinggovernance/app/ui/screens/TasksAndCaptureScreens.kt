@@ -32,6 +32,9 @@ import com.buildinggovernance.app.ui.AppUiState
 import com.buildinggovernance.app.ui.AppViewModel
 import com.buildinggovernance.app.ui.OverlayDestination
 import com.buildinggovernance.app.ui.components.*
+import com.buildinggovernance.app.ui.designsystem.components.*
+import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
+import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
 import com.buildinggovernance.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -244,37 +247,38 @@ fun TasksScreen(
 
     Column(Modifier.fillMaxSize()) {
         TopOverlayBar(screenTitle, onBack) {
-            if (canExport) TextButton(onClick = { exportPicker.launch("cong-viec.csv") }) { Text("CSV") }
-            if (canCreate) Button(onClick = { viewModel.openOverlay(OverlayDestination.TaskCreate) }) { Text("+ Mới") }
+            if (canExport) {
+                BqtSmallActionButton(
+                    text = "CSV",
+                    onClick = { exportPicker.launch("cong-viec.csv") },
+                    tone = BqtTone.Neutral,
+                )
+            }
+            if (canCreate) {
+                if (canExport) Spacer(Modifier.width(BqtTheme.spacing.space2))
+                BqtSmallActionButton(
+                    text = "+ Mới",
+                    onClick = { viewModel.openOverlay(OverlayDestination.TaskCreate) },
+                    tone = BqtTone.Brand,
+                )
+            }
         }
 
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+        Surface(color = BqtTheme.colors.surface.surface, shadowElevation = BqtTheme.elevation.card) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = BqtTheme.spacing.space4, vertical = BqtTheme.spacing.space2),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
             ) {
-                OutlinedTextField(
+                BqtTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
+                    label = "",
+                    placeholder = "Tìm tên công việc...",
                     leadingIcon = {
-                        Icon(AppIcons.Search, contentDescription = null, tint = BrandMutedText)
-                    },
-                    placeholder = {
-                        Text(
-                            "Tìm tên công việc...",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(AppIcons.Close, contentDescription = "Xóa từ khóa")
-                            }
-                        }
+                        Icon(AppIcons.Search, contentDescription = null, tint = BqtTheme.colors.text.tertiary)
                     },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(
@@ -287,7 +291,6 @@ fun TasksScreen(
                         },
                     ),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .weight(1f)
                         .onFocusChanged { focusState ->
@@ -297,17 +300,17 @@ fun TasksScreen(
                         },
                 )
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (hasActiveFilter) BrandPrimaryContainer else BrandBackground,
+                    shape = BqtTheme.radius.mdShape,
+                    color = if (hasActiveFilter) BqtTheme.colors.brand.primarySubtle else BqtTheme.colors.surface.surfaceSubtle,
                     border = BorderStroke(
-                        1.dp,
-                        if (hasActiveFilter) BrandPrimary else BrandSurfaceVariant,
+                        BqtTheme.strokes.card,
+                        if (hasActiveFilter) BqtTheme.colors.brand.primary else BqtTheme.colors.border.default,
                     ),
                 ) {
                     FilterIconButtonWithBadge(
                         activeCount = filterCriteria.activeCount,
                         contentDescription = "Lọc công việc",
-                        modifier = Modifier.size(52.dp),
+                        modifier = Modifier.size(BqtTheme.sizes.inputHeight),
                         onClick = { showFilterSheet = true },
                     )
                 }
@@ -318,24 +321,30 @@ fun TasksScreen(
                             isSearchMode = false
                             focusManager.clearFocus()
                         },
-                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        contentPadding = PaddingValues(horizontal = BqtTheme.spacing.space2),
                     ) {
-                        Text("Đóng")
+                        Text("Đóng", style = BqtTheme.typography.labelBtn, color = BqtTheme.colors.brand.primary)
                     }
                 }
             }
         }
 
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = BqtTheme.colors.brand.primary,
+                trackColor = BqtTheme.colors.border.default,
+            )
+        }
 
         if (isSearchMode) {
-            HorizontalDivider(color = BrandSurfaceVariant)
+            BqtDivider()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(BqtTheme.spacing.space4),
+                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
             ) {
                 if (searchQuery.isBlank()) {
                     item {
@@ -346,17 +355,17 @@ fun TasksScreen(
                         ) {
                             Text(
                                 "Lịch sử tìm kiếm",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = BrandPrimary,
+                                style = BqtTheme.typography.titleCard,
+                                color = BqtTheme.colors.text.primary,
                             )
                             if (searchHistory.isNotEmpty()) {
                                 TextButton(
                                     onClick = {
                                         searchHistory = clearScopedSearchHistory(context, TASK_SEARCH_HISTORY_PREFS, historyKey)
                                     },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = BqtTheme.spacing.space2, vertical = 0.dp),
                                 ) {
-                                    Text("Xóa tất cả")
+                                    Text("Xóa tất cả", style = BqtTheme.typography.bodySm, color = BqtTheme.colors.brand.primary)
                                 }
                             }
                         }
@@ -366,39 +375,38 @@ fun TasksScreen(
                         item {
                             Text(
                                 "Chưa có lịch sử tìm kiếm. Nhập tên công việc để tra cứu.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BrandMutedText,
+                                style = BqtTheme.typography.bodySm,
+                                color = BqtTheme.colors.text.secondary,
                             )
                         }
                     } else {
                         items(searchHistory, key = { "task_hist_$it" }) { term ->
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        searchQuery = term
-                                        searchHistory = saveScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, term)
-                                    },
+                            BqtCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    searchQuery = term
+                                    searchHistory = saveScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, term)
+                                },
+                                contentPadding = PaddingValues(
+                                    horizontal = BqtTheme.spacing.space3,
+                                    vertical = BqtTheme.spacing.space3,
+                                ),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Icon(
                                         AppIcons.History,
                                         contentDescription = null,
-                                        tint = BrandMutedText,
+                                        tint = BqtTheme.colors.text.tertiary,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(BqtTheme.spacing.space3))
                                     Text(
                                         term,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = BqtTheme.typography.bodyMd,
+                                        color = BqtTheme.colors.text.primary,
                                         modifier = Modifier.weight(1f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -407,12 +415,12 @@ fun TasksScreen(
                                         onClick = {
                                             searchHistory = removeScopedSearchHistoryTerm(context, TASK_SEARCH_HISTORY_PREFS, historyKey, term)
                                         },
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(32.dp),
                                     ) {
                                         Icon(
                                             AppIcons.Close,
                                             contentDescription = "Xóa lịch sử $term",
-                                            tint = BrandMutedText,
+                                            tint = BqtTheme.colors.text.tertiary,
                                             modifier = Modifier.size(16.dp),
                                         )
                                     }
@@ -424,8 +432,8 @@ fun TasksScreen(
                     item {
                         Text(
                             "Kết quả tìm kiếm (${searchMatchedEntries.size})",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = BrandPrimary,
+                            style = BqtTheme.typography.titleCard,
+                            color = BqtTheme.colors.text.primary,
                         )
                     }
                     if (searchMatchedEntries.isEmpty()) {
@@ -468,8 +476,8 @@ fun TasksScreen(
             InfoBanner(info) { info = null }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(BqtTheme.spacing.space4),
+                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
             ) {
                 item {
                     ErrorBanner(error) { error = null }
@@ -478,25 +486,26 @@ fun TasksScreen(
                 if (hasActiveFilter) {
                     item {
                         Surface(
-                            color = BrandPrimaryContainer,
-                            shape = RoundedCornerShape(10.dp),
+                            color = BqtTheme.colors.brand.primarySubtle,
+                            shape = BqtTheme.radius.mdShape,
+                            border = BorderStroke(BqtTheme.strokes.card, BqtTheme.colors.brand.primary.copy(alpha = 0.25f)),
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = BqtTheme.spacing.space3, vertical = BqtTheme.spacing.space2),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
                                     "Đang áp dụng ${filterCriteria.activeCount} tiêu chí lọc",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = BrandPrimary,
+                                    style = BqtTheme.typography.bodySm,
+                                    color = BqtTheme.colors.brand.primary,
                                     fontWeight = FontWeight.Medium,
                                 )
                                 TextButton(
                                     onClick = { filterCriteria = TaskFilterCriteria() },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    contentPadding = PaddingValues(horizontal = BqtTheme.spacing.space2, vertical = 0.dp),
                                 ) {
-                                    Text("Xóa lọc")
+                                    Text("Xóa lọc", style = BqtTheme.typography.bodySm, color = BqtTheme.colors.brand.primary)
                                 }
                             }
                         }
@@ -691,9 +700,9 @@ private fun FollowUpEntryCard(
                     PriorityPill(task.priority)
                     StatusPill(taskStatusLabel(task.status), statusBg, statusFg)
                     if (task.isOverdue) {
-                        StatusPill("Quá hạn", BrandErrorContainer, BrandError)
+                        BqtStatusPill("Quá hạn", BqtTone.Danger)
                     } else if (task.isDueToday) {
-                        StatusPill("Hôm nay", BrandWarningContainer, BrandWarning)
+                        BqtStatusPill("Hôm nay", BqtTone.Warning)
                     }
                 },
                 onOpenAttachments = { onOpenAttachments("task", task.id, task.title) },
@@ -716,12 +725,12 @@ private fun FollowUpEntryCard(
                 title = record.title,
                 shortContent = shortContent,
                 pills = {
-                    StatusPill("Bảo trì, sửa chữa", BrandSecondaryContainer, BrandSecondary)
+                    BqtStatusPill("Bảo trì, sửa chữa", BqtTone.Info)
                     StatusPill(maintenanceStatusLabel(record.status), statusBg, statusFg)
                     if (entry.overdue) {
-                        StatusPill("Quá hạn", BrandErrorContainer, BrandError)
+                        BqtStatusPill("Quá hạn", BqtTone.Danger)
                     } else if (entry.dueToday) {
-                        StatusPill("Hôm nay", BrandWarningContainer, BrandWarning)
+                        BqtStatusPill("Hôm nay", BqtTone.Warning)
                     }
                 },
                 onOpenAttachments = { onOpenAttachments("maintenance", record.id, record.title) },
@@ -739,39 +748,36 @@ private fun FollowUpCardLayout(
     onOpenAttachments: () -> Unit,
     onOpenDetail: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onOpenDetail),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    BqtCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onOpenDetail,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = BqtTheme.typography.titleCard,
+                    color = BqtTheme.colors.text.primary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = shortContent,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = BrandMutedText,
+                    style = BqtTheme.typography.bodySm,
+                    color = BqtTheme.colors.text.secondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                    verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space1),
                 ) {
                     pills()
                 }
@@ -781,11 +787,11 @@ private fun FollowUpCardLayout(
                     onClick = onOpenAttachments,
                 )
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(BqtTheme.spacing.space2))
             Icon(
                 AppIcons.ChevronRight,
                 contentDescription = "Xem chi tiết $title",
-                tint = BrandMutedText,
+                tint = BqtTheme.colors.text.tertiary,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -804,64 +810,81 @@ private fun TaskFilterBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var draft by remember(current) { mutableStateOf(current) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    BqtModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = BqtTheme.spacing.space5, vertical = BqtTheme.spacing.space2),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("Tiêu chí lọc công việc", style = MaterialTheme.typography.titleLarge)
-                IconButton(onClick = onDismiss) {
-                    Icon(AppIcons.Close, contentDescription = "Đóng")
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Tiêu chí lọc công việc",
+                    style = BqtTheme.typography.headingSection,
+                    color = BqtTheme.colors.text.primary,
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.bqtMinTouchTarget()) {
+                    Icon(AppIcons.Close, contentDescription = "Đóng", tint = BqtTheme.colors.text.secondary)
                 }
             }
 
             if (showSourceFilter) {
-                Text("Nguồn công việc", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(
+                Text("Nguồn công việc", style = BqtTheme.typography.titleGroup, color = BqtTheme.colors.text.secondary)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                    verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                ) {
+                    BqtFilterChip(
                         selected = draft.source == null,
                         onClick = { draft = draft.copy(source = null) },
-                        label = { Text("Tất cả") },
+                        label = "Tất cả",
                     )
-                    FilterChip(
+                    BqtFilterChip(
                         selected = draft.source == "tasks",
                         onClick = { draft = draft.copy(source = if (draft.source == "tasks") null else "tasks") },
-                        label = { Text("Công việc tự tạo") },
+                        label = "Công việc tự tạo",
                     )
-                    FilterChip(
+                    BqtFilterChip(
                         selected = draft.source == "maintenance",
                         onClick = { draft = draft.copy(source = if (draft.source == "maintenance") null else "maintenance") },
-                        label = { Text("Lịch bảo trì, sửa chữa") },
+                        label = "Lịch bảo trì, sửa chữa",
                     )
                 }
             }
 
-            Text("Mức độ", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
+            Text("Mức độ", style = BqtTheme.typography.titleGroup, color = BqtTheme.colors.text.secondary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+            ) {
+                BqtFilterChip(
                     selected = draft.priority == null,
                     onClick = { draft = draft.copy(priority = null) },
-                    label = { Text("Tất cả") },
+                    label = "Tất cả",
                 )
                 listOf("high", "medium", "low").forEach { p ->
-                    FilterChip(
+                    BqtFilterChip(
                         selected = draft.priority == p,
                         onClick = { draft = draft.copy(priority = if (draft.priority == p) null else p) },
-                        label = { Text(priorityLabel(p)) },
+                        label = priorityLabel(p),
                     )
                 }
             }
 
-            Text("Trạng thái", style = MaterialTheme.typography.labelMedium, color = BrandMutedText)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                FilterChip(
+            Text("Trạng thái", style = BqtTheme.typography.titleGroup, color = BqtTheme.colors.text.secondary)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+            ) {
+                BqtFilterChip(
                     selected = draft.status == null,
                     onClick = { draft = draft.copy(status = null) },
-                    label = { Text("Tất cả") },
+                    label = "Tất cả",
                 )
                 listOf(
                     "overdue" to "Quá hạn",
@@ -871,24 +894,29 @@ private fun TaskFilterBottomSheet(
                     "completed" to "Hoàn thành",
                     "cancelled" to "Đã hủy",
                 ).forEach { (st, lbl) ->
-                    FilterChip(
+                    BqtFilterChip(
                         selected = draft.status == st,
                         onClick = { draft = draft.copy(status = if (draft.status == st) null else st) },
-                        label = { Text(lbl) },
+                        label = lbl,
                     )
                 }
             }
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = BqtTheme.spacing.space2, bottom = BqtTheme.spacing.space4),
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
             ) {
-                OutlinedButton(onClick = onReset, modifier = Modifier.weight(1f)) {
-                    Text("Đặt lại")
-                }
-                Button(onClick = { onApply(draft) }, modifier = Modifier.weight(1f)) {
-                    Text("Áp dụng")
-                }
+                BqtSecondaryButton(
+                    text = "Đặt lại",
+                    onClick = onReset,
+                    fullWidth = true,
+                    modifier = Modifier.weight(1f),
+                )
+                BqtPrimaryButton(
+                    text = "Áp dụng",
+                    onClick = { onApply(draft) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -930,57 +958,60 @@ fun TaskFormScreen(
 
     Column(Modifier.fillMaxSize()) {
         TopOverlayBar(if (isEdit) "Cập nhật công việc" else "Thêm công việc", onBack)
-        if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (saving) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = BqtTheme.colors.brand.primary,
+                trackColor = BqtTheme.colors.border.default,
+            )
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(BqtTheme.spacing.space4),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
         ) {
             ErrorBanner(error) { error = null }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+            BqtCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
+                    BqtTextField(
                         value = title,
                         onValueChange = { title = it; error = null },
-                        label = { Text("Tiêu đề công việc *") },
+                        label = "Tiêu đề công việc *",
+                        placeholder = "Nhập tiêu đề công việc...",
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    BqtTextField(
                         value = desc,
                         onValueChange = { desc = it },
-                        label = { Text("Mô tả") },
+                        label = "Mô tả",
+                        placeholder = "Chi tiết nội dung công việc...",
+                        singleLine = false,
                         minLines = 3,
-                        modifier = Modifier.fillMaxWidth(),
                     )
 
-                    Text("Mức độ ưu tiên:", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Mức độ ưu tiên:", style = BqtTheme.typography.bodyMd, color = BqtTheme.colors.text.primary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
                         listOf("high", "medium", "low").forEach { p ->
-                            FilterChip(selected = priority == p, onClick = { priority = p }, label = { Text(priorityLabel(p)) })
+                            BqtFilterChip(selected = priority == p, onClick = { priority = p }, label = priorityLabel(p))
                         }
                     }
 
                     if (isEdit) {
-                        Text("Trạng thái:", style = MaterialTheme.typography.labelMedium)
+                        Text("Trạng thái:", style = BqtTheme.typography.bodyMd, color = BqtTheme.colors.text.primary)
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
                         ) {
                             listOf("todo", "in_progress", "waiting", "completed", "cancelled").forEach { st ->
-                                FilterChip(
+                                BqtFilterChip(
                                     selected = status == st,
                                     onClick = { status = st },
-                                    label = { Text(taskStatusLabel(st)) },
+                                    label = taskStatusLabel(st),
                                 )
                             }
                         }
@@ -1020,40 +1051,42 @@ fun TaskFormScreen(
                         sheetTitle = "Hạn hoàn thành",
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    BqtTextField(
                         value = notes,
                         onValueChange = { notes = it },
-                        label = { Text("Ghi chú") },
+                        label = "Ghi chú",
+                        placeholder = "Ghi chú thêm...",
+                        singleLine = false,
                         minLines = 2,
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
             ) {
-                OutlinedButton(
+                BqtSecondaryButton(
+                    text = "Hủy",
                     enabled = !saving,
                     onClick = onBack,
+                    fullWidth = true,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text("Hủy")
-                }
-                Button(
+                )
+                BqtPrimaryButton(
+                    text = if (isEdit) "Cập nhật" else "Thêm công việc",
                     enabled = !saving && title.isNotBlank(),
+                    loading = saving,
                     onClick = {
                         val isoStart = parseDateInputToIso(startDate)
                         if (isoStart == null) {
                             error = "Ngày bắt đầu không hợp lệ. Định dạng: ${systemDateLabel()}."
-                            return@Button
+                            return@BqtPrimaryButton
                         }
                         val isoDue = parseDateInputToIso(dueDate)
                         if (isoDue == null) {
                             error = "Hạn hoàn thành không hợp lệ. Định dạng: ${systemDateLabel()}."
-                            return@Button
+                            return@BqtPrimaryButton
                         }
                         scope.launch {
                             saving = true
@@ -1088,19 +1121,9 @@ fun TaskFormScreen(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(
-                        when {
-                            saving -> "Đang lưu..."
-                            isEdit -> "Cập nhật"
-                            else -> "Thêm công việc"
-                        },
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(BqtTheme.spacing.space6))
         }
     }
 }
@@ -1187,10 +1210,24 @@ fun QuickCaptureScreen(
 
     Column(Modifier.fillMaxSize()) {
         TopOverlayBar("Ghi nhanh & Nháp", onBack)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Ghi nhận nhanh tại hiện trường. Backend phân quyền và lưu đúng module.", style = MaterialTheme.typography.bodySmall, color = BrandMutedText)
+        Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(BqtTheme.spacing.space4),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+        ) {
+            Text(
+                "Ghi nhận nhanh tại hiện trường. Backend phân quyền và lưu đúng module.",
+                style = BqtTheme.typography.bodySm,
+                color = BqtTheme.colors.text.secondary,
+            )
             @OptIn(ExperimentalLayoutApi::class)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+            ) {
                 listOf(
                     "task" to "Công việc",
                     "issue" to "Sự cố",
@@ -1199,149 +1236,220 @@ fun QuickCaptureScreen(
                     "note" to "Nháp Ghi chú",
                     "photo" to "Nháp Ảnh",
                 ).forEach { (k, lbl) ->
-                    FilterChip(selected = captureType == k, onClick = { captureType = k; error = null; info = null }, label = { Text(lbl) })
+                    BqtFilterChip(selected = captureType == k, onClick = { captureType = k; error = null; info = null }, label = lbl)
                 }
             }
             ErrorBanner(error) { error = null }
             InfoBanner(info) { info = null }
 
-            if (captureType == "transaction") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = transactionType == "expense", onClick = { transactionType = "expense" }, label = { Text("Chi") })
-                    FilterChip(selected = transactionType == "income", onClick = { transactionType = "income" }, label = { Text("Thu") })
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    funds.forEach { f -> FilterChip(selected = selectedFundId == f.id, onClick = { selectedFundId = f.id }, label = { Text(fundKindLabel(f.kind)) }) }
-                }
-                OutlinedTextField(purpose, { purpose = it }, label = { Text(if (transactionType == "income") "Nguồn thu *" else "Khoản chi *") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Số tiền (${systemCurrencyUnit()}) *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-            } else {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = {
-                        Text(
-                            when (captureType) {
+            BqtCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
+                    if (captureType == "transaction") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
+                            BqtFilterChip(selected = transactionType == "expense", onClick = { transactionType = "expense" }, label = "Chi")
+                            BqtFilterChip(selected = transactionType == "income", onClick = { transactionType = "income" }, label = "Thu")
+                        }
+                        @OptIn(ExperimentalLayoutApi::class)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                        ) {
+                            funds.forEach { f ->
+                                BqtFilterChip(selected = selectedFundId == f.id, onClick = { selectedFundId = f.id }, label = fundKindLabel(f.kind))
+                            }
+                        }
+                        BqtTextField(
+                            value = purpose,
+                            onValueChange = { purpose = it },
+                            label = if (transactionType == "income") "Nguồn thu *" else "Khoản chi *",
+                            placeholder = "Nhập nội dung giao dịch...",
+                        )
+                        BqtTextField(
+                            value = amount,
+                            onValueChange = { amount = it.filter(Char::isDigit) },
+                            label = "Số tiền (${systemCurrencyUnit()}) *",
+                            placeholder = "0",
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            tabularText = true,
+                        )
+                    } else {
+                        BqtTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = when (captureType) {
                                 "task" -> "Tên công việc *"
                                 "issue" -> "Tiêu đề sự cố *"
                                 "inspection" -> "Tiêu đề kiểm tra *"
                                 else -> "Tiêu đề nháp *"
                             },
+                            placeholder = "Nhập tiêu đề...",
                         )
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (captureType == "task") {
-                    DateInputField(
-                        value = dueDate,
-                        onValueChange = { dueDate = it; error = null },
-                        label = "Hạn (${systemDateLabel()}, tùy chọn)",
-                        sheetTitle = "Hạn hoàn thành",
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (captureType == "inspection") {
-                    OutlinedTextField(areaLocation, { areaLocation = it }, label = { Text("Khu vực kiểm tra") }, modifier = Modifier.fillMaxWidth())
-                }
-                if (captureType in listOf("task", "issue")) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("low", "medium", "high").forEach { p ->
-                            FilterChip(selected = priority == p, onClick = { priority = p }, label = { Text(priorityLabel(p)) })
+                        if (captureType == "task") {
+                            DateInputField(
+                                value = dueDate,
+                                onValueChange = { dueDate = it; error = null },
+                                label = "Hạn (${systemDateLabel()}, tùy chọn)",
+                                sheetTitle = "Hạn hoàn thành",
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
+                        if (captureType == "inspection") {
+                            BqtTextField(
+                                value = areaLocation,
+                                onValueChange = { areaLocation = it },
+                                label = "Khu vực kiểm tra",
+                                placeholder = "VD: Tầng hầm B1, sảnh A...",
+                            )
+                        }
+                        if (captureType in listOf("task", "issue")) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
+                                listOf("low", "medium", "high").forEach { p ->
+                                    BqtFilterChip(selected = priority == p, onClick = { priority = p }, label = priorityLabel(p))
+                                }
+                            }
+                        }
+                        BqtTextField(
+                            value = description,
+                            onValueChange = { description = it },
+                            label = "Mô tả / Ghi chú nhanh",
+                            placeholder = "Nhập ghi chú nhanh tại hiện trường...",
+                            singleLine = false,
+                            minLines = 2,
+                        )
                     }
                 }
-                OutlinedTextField(description, { description = it }, label = { Text("Mô tả / Ghi chú nhanh") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             }
 
-            Button(enabled = canSubmit, modifier = Modifier.fillMaxWidth(), onClick = {
-                val isoDueDate = if (captureType == "task" && dueDate.isNotBlank()) {
-                    parseDateInputToIso(dueDate) ?: run {
-                        error = "Ngày hạn không hợp lệ. Định dạng: ${systemDateLabel()}."
-                        return@Button
+            BqtPrimaryButton(
+                text = "Ghi nhanh ngay",
+                enabled = canSubmit,
+                loading = saving,
+                onClick = {
+                    val isoDueDate = if (captureType == "task" && dueDate.isNotBlank()) {
+                        parseDateInputToIso(dueDate) ?: run {
+                            error = "Ngày hạn không hợp lệ. Định dạng: ${systemDateLabel()}."
+                            return@BqtPrimaryButton
+                        }
+                    } else {
+                        ""
                     }
-                } else {
-                    ""
-                }
-                val data = when (captureType) {
-                    "task" -> JSONObject().put("title", title.trim()).put("priority", priority).apply {
-                        if (isoDueDate.isNotBlank()) put("due_date", isoDueDate)
-                        if (description.isNotBlank()) put("description", description.trim())
+                    val data = when (captureType) {
+                        "task" -> JSONObject().put("title", title.trim()).put("priority", priority).apply {
+                            if (isoDueDate.isNotBlank()) put("due_date", isoDueDate)
+                            if (description.isNotBlank()) put("description", description.trim())
+                        }
+                        "issue" -> JSONObject().put("title", title.trim()).put("priority", priority).apply {
+                            if (description.isNotBlank()) put("description", description.trim())
+                        }
+                        "inspection" -> JSONObject().put("title", title.trim()).apply {
+                            if (areaLocation.isNotBlank()) put("area_location", areaLocation.trim())
+                            if (description.isNotBlank()) put("notes", description.trim())
+                        }
+                        "note", "photo" -> JSONObject().put("title", title.trim()).apply {
+                            if (description.isNotBlank()) put("content", description.trim())
+                        }
+                        else -> JSONObject().put("fund_id", selectedFundId).put("transaction_type", transactionType)
+                            .put("amount", amount.toLong()).put("transaction_date", LocalDate.now().toString()).put("source_or_purpose", purpose.trim())
                     }
-                    "issue" -> JSONObject().put("title", title.trim()).put("priority", priority).apply {
-                        if (description.isNotBlank()) put("description", description.trim())
+                    scope.launch {
+                        saving = true; error = null; info = null
+                        try {
+                            viewModel.runAuthed { t, a -> a.quickCapture(t, wsId, captureType, data) }
+                            info = "Đã lưu thành công."
+                            title = ""; description = ""; dueDate = ""; amount = ""; purpose = ""; areaLocation = ""
+                            reloadKey += 1
+                        } catch (e: Exception) {
+                            error = e.message ?: "Không thể tạo bản ghi."
+                        } finally { saving = false }
                     }
-                    "inspection" -> JSONObject().put("title", title.trim()).apply {
-                        if (areaLocation.isNotBlank()) put("area_location", areaLocation.trim())
-                        if (description.isNotBlank()) put("notes", description.trim())
-                    }
-                    "note", "photo" -> JSONObject().put("title", title.trim()).apply {
-                        if (description.isNotBlank()) put("content", description.trim())
-                    }
-                    else -> JSONObject().put("fund_id", selectedFundId).put("transaction_type", transactionType)
-                        .put("amount", amount.toLong()).put("transaction_date", LocalDate.now().toString()).put("source_or_purpose", purpose.trim())
-                }
-                scope.launch {
-                    saving = true; error = null; info = null
-                    try {
-                        viewModel.runAuthed { t, a -> a.quickCapture(t, wsId, captureType, data) }
-                        info = "Đã lưu thành công."
-                        title = ""; description = ""; dueDate = ""; amount = ""; purpose = ""; areaLocation = ""
-                        reloadKey += 1
-                    } catch (e: Exception) {
-                        error = e.message ?: "Không thể tạo bản ghi."
-                    } finally { saving = false }
-                }
-            }) { Text(if (saving) "Đang lưu…" else "Ghi nhanh ngay") }
+                },
+            )
 
             SectionHeader("Bản nháp gần đây (${drafts.size})")
             if (drafts.isEmpty()) {
                 EmptyStateCard("Chưa có bản nháp Ghi chú / Ảnh", "Nháp ghi nhanh có thể chuyển thành Công việc hoặc Sự cố bất kỳ lúc nào.")
             } else {
                 drafts.forEach { d ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(d.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                StatusPill(
-                                    if (d.status == "converted") "Đã chuyển" else if (d.kind == "photo") "Nháp Ảnh" else "Nháp Ghi chú",
-                                    if (d.status == "converted") BrandSuccessContainer else BrandWarningContainer,
-                                    if (d.status == "converted") BrandSuccess else BrandWarning,
+                    BqtCard(Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    d.title,
+                                    style = BqtTheme.typography.titleCard,
+                                    color = BqtTheme.colors.text.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(BqtTheme.spacing.space2))
+                                BqtStatusPill(
+                                    text = if (d.status == "converted") "Đã chuyển" else if (d.kind == "photo") "Nháp Ảnh" else "Nháp Ghi chú",
+                                    tone = if (d.status == "converted") BqtTone.Success else BqtTone.Warning,
                                 )
                             }
-                            if (d.content.isNotBlank()) Text(d.content, style = MaterialTheme.typography.bodySmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (d.content.isNotBlank()) {
+                                Text(d.content, style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
+                            }
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                            ) {
                                 if (d.status == "draft") {
-                                    TextButton(enabled = !saving, onClick = {
-                                        scope.launch {
-                                            saving = true; error = null
-                                            try {
-                                                viewModel.runAuthed { t, a -> a.convertDraft(t, wsId, d.id, d.updatedAt, "task", "medium") }
-                                                info = "Đã chuyển nháp thành Công việc."
-                                                reloadKey += 1
-                                            } catch (e: Exception) { error = e.message } finally { saving = false }
-                                        }
-                                    }) { Text("→ Công việc") }
-                                    TextButton(enabled = !saving, onClick = {
-                                        scope.launch {
-                                            saving = true; error = null
-                                            try {
-                                                viewModel.runAuthed { t, a -> a.convertDraft(t, wsId, d.id, d.updatedAt, "issue", "medium") }
-                                                info = "Đã chuyển nháp thành Sự cố."
-                                                reloadKey += 1
-                                            } catch (e: Exception) { error = e.message } finally { saving = false }
-                                        }
-                                    }) { Text("→ Sự cố") }
+                                    BqtSmallActionButton(
+                                        text = "→ Công việc",
+                                        enabled = !saving,
+                                        tone = BqtTone.Brand,
+                                        onClick = {
+                                            scope.launch {
+                                                saving = true; error = null
+                                                try {
+                                                    viewModel.runAuthed { t, a -> a.convertDraft(t, wsId, d.id, d.updatedAt, "task", "medium") }
+                                                    info = "Đã chuyển nháp thành Công việc."
+                                                    reloadKey += 1
+                                                } catch (e: Exception) { error = e.message } finally { saving = false }
+                                            }
+                                        },
+                                    )
+                                    BqtSmallActionButton(
+                                        text = "→ Sự cố",
+                                        enabled = !saving,
+                                        tone = BqtTone.Warning,
+                                        onClick = {
+                                            scope.launch {
+                                                saving = true; error = null
+                                                try {
+                                                    viewModel.runAuthed { t, a -> a.convertDraft(t, wsId, d.id, d.updatedAt, "issue", "medium") }
+                                                    info = "Đã chuyển nháp thành Sự cố."
+                                                    reloadKey += 1
+                                                } catch (e: Exception) { error = e.message } finally { saving = false }
+                                            }
+                                        },
+                                    )
                                 }
-                                TextButton(onClick = { viewModel.openOverlay(OverlayDestination.Attachments("draft", d.id, d.title)) }) { Text("Ảnh") }
-                                TextButton(enabled = !saving, onClick = {
-                                    scope.launch {
-                                        saving = true; error = null
-                                        try {
-                                            viewModel.runAuthed { t, a -> a.deleteDraft(t, wsId, d.id, d.updatedAt) }
-                                            reloadKey += 1
-                                        } catch (e: Exception) { error = e.message } finally { saving = false }
-                                    }
-                                }) { Text("Xóa", color = BrandError) }
+                                BqtSmallActionButton(
+                                    text = "Ảnh",
+                                    leadingIcon = AppIcons.Document,
+                                    tone = BqtTone.Neutral,
+                                    onClick = { viewModel.openOverlay(OverlayDestination.Attachments("draft", d.id, d.title)) },
+                                )
+                                BqtSmallActionButton(
+                                    text = "Xóa",
+                                    leadingIcon = AppIcons.Delete,
+                                    enabled = !saving,
+                                    tone = BqtTone.Danger,
+                                    onClick = {
+                                        scope.launch {
+                                            saving = true; error = null
+                                            try {
+                                                viewModel.runAuthed { t, a -> a.deleteDraft(t, wsId, d.id, d.updatedAt) }
+                                                reloadKey += 1
+                                            } catch (e: Exception) { error = e.message } finally { saving = false }
+                                        }
+                                    },
+                                )
                             }
                         }
                     }
@@ -1354,14 +1462,5 @@ fun QuickCaptureScreen(
 
 @Composable
 fun TopOverlayBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(AppIcons.Back, contentDescription = "Quay lại") }
-            Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            actions()
-        }
-    }
+    BqtTopOverlayBar(title = title, onBack = onBack, actions = actions)
 }

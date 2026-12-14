@@ -74,7 +74,7 @@ object BqtTheme {
 private fun BqtColorTokens.toMaterialColorScheme() = if (isDark) {
     darkColorScheme(
         primary = brand.primary,
-        onPrimary = text.inverse,
+        onPrimary = brand.onPrimary,
         primaryContainer = brand.primarySubtle,
         onPrimaryContainer = text.primary,
         secondary = status.governance.solid,
@@ -90,15 +90,15 @@ private fun BqtColorTokens.toMaterialColorScheme() = if (isDark) {
         outline = border.strong,
         outlineVariant = border.default,
         error = status.danger.solid,
-        onError = text.inverse,
+        onError = status.danger.onSolid,
         errorContainer = status.danger.subtle,
-        onErrorContainer = status.danger.solid,
+        onErrorContainer = status.danger.onSubtle,
         scrim = surface.overlayScrim,
     )
 } else {
     lightColorScheme(
         primary = brand.primary,
-        onPrimary = text.inverse,
+        onPrimary = brand.onPrimary,
         primaryContainer = brand.primarySubtle,
         onPrimaryContainer = brand.primary,
         secondary = status.governance.solid,
@@ -114,9 +114,9 @@ private fun BqtColorTokens.toMaterialColorScheme() = if (isDark) {
         outline = border.strong,
         outlineVariant = border.default,
         error = status.danger.solid,
-        onError = text.inverse,
+        onError = status.danger.onSolid,
         errorContainer = status.danger.subtle,
-        onErrorContainer = status.danger.solid,
+        onErrorContainer = status.danger.onSubtle,
         scrim = surface.overlayScrim,
     )
 }
@@ -136,7 +136,7 @@ private fun BqtTypographyTokens.toMaterialTypography() = Typography(
 )
 
 private fun BqtRadiusTokens.toMaterialShapes() = Shapes(
-    extraSmall = RoundedCornerShape(xs),
+    extraSmall = RoundedCornerShape(sm),
     small = RoundedCornerShape(sm),
     medium = RoundedCornerShape(md),
     large = RoundedCornerShape(lg),

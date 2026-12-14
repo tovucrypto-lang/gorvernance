@@ -49,7 +49,7 @@ object LocalTestBackend : AppBackend {
     private val sessions = mutableMapOf<String, String>() // accessToken -> userId
     private val refreshTokens = mutableMapOf<String, String>() // refreshToken -> userId
     private val workspaceId = "11111111-1111-4111-8111-111111111111"
-    private val workspaceName = "Chung cư Sunrise Riverside (Test)"
+    private val workspaceName = "Chung cư A14B1-B2 Nam Trung Yên"
 
     private val membersList = mutableListOf<MemberRow>()
     private val permissionsList = mutableListOf<PermissionRule>()
@@ -292,13 +292,13 @@ object LocalTestBackend : AppBackend {
         building = BuildingProfile(
             id = uuid(),
             name = workspaceName,
-            address = "128 Nguyễn Hữu Thọ, Nhà Bè, TP.HCM",
+            address = "Phố Nguyễn Xuân Nham, phường Yên Hòa, thành phố Hà Nội",
             totalFloors = 20,
             basementFloors = 2,
-            operatorCompany = "Savills Việt Nam",
-            hotline = "028-3888-9999",
+            operatorCompany = "Công ty HomeCare Hà Nội",
+            hotline = "0589639277",
             website = "https://sunrise-bqt.local",
-            notes = "Dữ liệu test cục bộ trên thiết bị",
+            notes = "",
             updatedAt = now,
         )
 
@@ -615,9 +615,29 @@ object LocalTestBackend : AppBackend {
 
     private fun uuid() = UUID.randomUUID().toString()
     private fun nowTs() = Instant.now().toString()
+    private fun newToken(prefix: String, userId: String) = "$prefix:$userId:${uuid()}"
+
+    private fun resolveUserId(
+        token: String,
+        expectedPrefix: String,
+        cache: MutableMap<String, String>,
+    ): String? {
+        cache[token]?.let { return it }
+        // Keep debug sandbox sessions valid across app process restarts unless explicitly signed out.
+        val parts = token.split(":", limit = 3)
+        if (parts.size == 3 && parts[0] == expectedPrefix) {
+            val uid = parts[1]
+            if (accounts.any { it.id == uid }) {
+                cache[token] = uid
+                return uid
+            }
+        }
+        return null
+    }
 
     private fun actor(accessToken: String): Account {
-        val uid = sessions[accessToken] ?: throw BackendFailure(401, "Phiên đăng nhập không còn hợp lệ.")
+        val uid = resolveUserId(accessToken, "sandbox_at", sessions)
+            ?: throw BackendFailure(401, "Phiên đăng nhập không còn hợp lệ.")
         return accounts.firstOrNull { it.id == uid } ?: throw BackendFailure(401, "Tài khoản không tồn tại.")
     }
 
@@ -663,8 +683,8 @@ object LocalTestBackend : AppBackend {
     override fun signIn(email: String, password: String): AuthSession {
         val acc = accounts.firstOrNull { it.email.equals(email.trim(), ignoreCase = true) && it.password == password }
             ?: throw BackendFailure(400, "Email hoặc mật khẩu không đúng.")
-        val at = "sandbox_at_${uuid()}"
-        val rt = "sandbox_rt_${uuid()}"
+        val at = newToken("sandbox_at", acc.id)
+        val rt = newToken("sandbox_rt", acc.id)
         sessions[at] = acc.id
         refreshTokens[rt] = acc.id
         return AuthSession(at, rt, System.currentTimeMillis() / 1000 + 3600, useInAppSandbox = true)
@@ -677,8 +697,8 @@ object LocalTestBackend : AppBackend {
         if (accounts.any { it.email == clean }) throw BackendFailure(422, "Email đã tồn tại trong môi trường test.")
         val acc = Account(uuid(), clean, password, clean.substringBefore("@"))
         accounts += acc
-        val at = "sandbox_at_${uuid()}"
-        val rt = "sandbox_rt_${uuid()}"
+        val at = newToken("sandbox_at", acc.id)
+        val rt = newToken("sandbox_rt", acc.id)
         sessions[at] = acc.id
         refreshTokens[rt] = acc.id
         return AuthSession(at, rt, System.currentTimeMillis() / 1000 + 3600, useInAppSandbox = true)
@@ -686,9 +706,10 @@ object LocalTestBackend : AppBackend {
 
     @Synchronized
     override fun refresh(session: AuthSession): AuthSession {
-        val uid = refreshTokens[session.refreshToken] ?: throw BackendFailure(401, "Phiên test đã hết hạn.")
-        val at = "sandbox_at_${uuid()}"
-        val rt = "sandbox_rt_${uuid()}"
+        val uid = resolveUserId(session.refreshToken, "sandbox_rt", refreshTokens)
+            ?: throw BackendFailure(401, "Phiên test đã hết hạn.")
+        val at = newToken("sandbox_at", uid)
+        val rt = newToken("sandbox_rt", uid)
         sessions[at] = uid
         refreshTokens[rt] = uid
         return AuthSession(at, rt, System.currentTimeMillis() / 1000 + 3600, useInAppSandbox = true)

@@ -495,7 +495,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     const viewerId = seedAuthUser("viewer@bqt.local", TEST_PASSWORD, "Lê Thị Mai", "0909445566");
     seedAuthUser("outsider@bqt.local", TEST_PASSWORD, "Ngô Minh Khang", "0912345678");
 
-    const wsId = bootstrapOwner(ownerId, "Chung cư Sunrise Riverside");
+    const wsId = bootstrapOwner(ownerId, "Chung cư A14B1-B2 Nam Trung Yên");
     for (const [uid, role, boardPos] of [
       [adminId, "admin", "Phó ban"],
       [editorId, "editor", "Thành viên"],
@@ -516,12 +516,13 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
     // Update building profile
     const bp = db.building_profile[0];
-    bp.address = "128 Nguyễn Hữu Thọ, Nhà Bè, TP.HCM";
+    bp.address = "Phố Nguyễn Xuân Nham, phường Yên Hòa, thành phố Hà Nội";
     bp.total_floors = 20;
     bp.basement_floors = 2;
-    bp.operator_company = "Savills Việt Nam";
-    bp.hotline = "028-3888-9999";
+    bp.operator_company = "Công ty HomeCare Hà Nội";
+    bp.hotline = "0589639277";
     bp.website = "https://sunrise-bqt.local";
+    bp.notes = null;
 
     // Towers & Floors: 2 tòa B1, B2; mỗi tòa 20 tầng để ở; mỗi tầng 11 căn hộ (tổng 440 căn)
     const towerB1Id = crypto.randomUUID();

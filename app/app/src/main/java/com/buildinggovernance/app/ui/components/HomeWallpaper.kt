@@ -44,10 +44,31 @@ enum class HomeWallpaperPreset(
     val headerPillFg: Color,
     val litWindows: Boolean = false,
 ) {
+    TRUST_BLUE(
+        id = "trust_blue",
+        title = "Xanh BQT",
+        subtitle = "Mặc định · Chuẩn nhận diện #076AF5",
+        skyStops = listOf(
+            0.00f to Color(0xFF0442A6),
+            0.30f to Color(0xFF076AF5),
+            0.46f to Color(0xFF2882FE),
+            0.60f to Color(0xFFD6E6FF),
+            0.75f to Color(0xFFEBF2FF),
+            1.00f to Color(0xFFF6F7F9),
+        ),
+        topGlowColor = Color(0xFF93C5FD),
+        sideGlowColor = Color(0xFF60A5FA),
+        waveColors = listOf(Color(0xFFFFFFFF).copy(alpha = 0.36f), Color(0xFFF6F7F9).copy(alpha = 0.82f)),
+        accentArcColor = Color(0xFF076AF5),
+        previewSwatchColor = Color(0xFF076AF5),
+        headerAvatarContainer = Color(0xFF0556CE),
+        headerPillBg = Color.White.copy(alpha = 0.22f),
+        headerPillFg = Color(0xFFFFFFFF),
+    ),
     DEFAULT_EMERALD(
         id = "default_emerald",
         title = "Ngọc lục bảo",
-        subtitle = "Mặc định · Kiến trúc xanh ngọc",
+        subtitle = "Kiến trúc xanh ngọc cổ điển",
         skyStops = listOf(
             0.00f to Color(0xFF0E3932),
             0.30f to Color(0xFF174F44),
@@ -64,27 +85,6 @@ enum class HomeWallpaperPreset(
         headerAvatarContainer = Color(0xFF236658),
         headerPillBg = Color.White.copy(alpha = 0.18f),
         headerPillFg = Color(0xFFE7F7F2),
-    ),
-    TRUST_BLUE(
-        id = "trust_blue",
-        title = "Xanh BQT",
-        subtitle = "Trust Blue · Chuẩn nhận diện BQT",
-        skyStops = listOf(
-            0.00f to Color(0xFF0A2E4D),
-            0.30f to Color(0xFF0F4C81),
-            0.44f to Color(0xFF2B6EA8),
-            0.58f to Color(0xFFD6E6F4),
-            0.72f to Color(0xFFEBF3FA),
-            1.00f to Color(0xFFF6F7F9),
-        ),
-        topGlowColor = Color(0xFF93C5FD),
-        sideGlowColor = Color(0xFF60A5FA),
-        waveColors = listOf(Color(0xFFFFFFFF).copy(alpha = 0.34f), Color(0xFFF6F7F9).copy(alpha = 0.78f)),
-        accentArcColor = Color(0xFF0F4C81),
-        previewSwatchColor = Color(0xFF0F4C81),
-        headerAvatarContainer = Color(0xFF185A94),
-        headerPillBg = Color.White.copy(alpha = 0.20f),
-        headerPillFg = Color(0xFFEBF3FA),
     ),
     SUNSET_TERRACOTTA(
         id = "sunset_terracotta",
@@ -154,7 +154,7 @@ enum class HomeWallpaperPreset(
 
     companion object {
         fun fromId(id: String?): HomeWallpaperPreset =
-            entries.firstOrNull { it.id == id } ?: DEFAULT_EMERALD
+            entries.firstOrNull { it.id == id } ?: TRUST_BLUE
     }
 }
 
@@ -177,7 +177,7 @@ enum class WallpaperOverlayLevel(
 
 data class HomeWallpaperSettings(
     val mode: String = MODE_PRESET,
-    val presetId: String = HomeWallpaperPreset.DEFAULT_EMERALD.id,
+    val presetId: String = HomeWallpaperPreset.TRUST_BLUE.id,
     val customImagePath: String = "",
     val customOverlayLevel: WallpaperOverlayLevel = WallpaperOverlayLevel.MEDIUM,
 ) {
@@ -192,7 +192,7 @@ data class HomeWallpaperSettings(
             "Ảnh từ thư viện (${customOverlayLevel.label})"
         } else {
             val preset = resolvedPreset
-            if (preset == HomeWallpaperPreset.DEFAULT_EMERALD) {
+            if (preset == HomeWallpaperPreset.TRUST_BLUE) {
                 "Mặc định · ${preset.title}"
             } else {
                 preset.title
@@ -297,8 +297,8 @@ fun HomeWallpaperCanvas(
                         Brush.verticalGradient(
                             0.00f to Color(0xFF09111E).copy(alpha = overlay.topAlpha),
                             0.36f to Color(0xFF09111E).copy(alpha = overlay.midAlpha),
-                            0.68f to Color(0xFFF3F7F5).copy(alpha = 0.58f),
-                            1.00f to Color(0xFFF3F7F5).copy(alpha = 0.90f),
+                            0.68f to Color(0xFFF6F7F9).copy(alpha = 0.62f),
+                            1.00f to Color(0xFFF6F7F9).copy(alpha = 0.94f),
                         ),
                     ),
             )

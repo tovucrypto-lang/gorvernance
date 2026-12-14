@@ -1,0 +1,205 @@
+{
+  "$schema_version": 1,
+  "description": "Template nhập dữ liệu thực cho Chung cư: Đầy đủ thông tin tòa nhà, Quản trị rỗng, Tài chính khởi tạo 3 quỹ (số dư 0), User khởi tạo role Admin kiêm thành viên Ban quản trị.",
+  "workspace": {
+    "name": "Chung cư A14B1-B2 Nam Trung Yên",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "initial_user": {
+    "email": "admin@chungcu.local",
+    "password": "ChangeMe@2026",
+    "display_name": "Họ và tên Admin BQT",
+    "phone": "0900000000",
+    "apartment_code": "",
+    "role": "owner",
+    "is_system_admin": true,
+    "board_position": "Thành viên",
+    "sync_to_management_board": true,
+    "start_date": "2026-01-01",
+    "notes": "Tài khoản khởi tạo: quyền Admin hệ thống kiêm thành viên Ban quản trị"
+  },
+  "building": {
+    "profile": {
+      "name": "Chung cư A14B1-B2 Nam Trung Yên",
+      "address": "Phố Nguyễn Xuân Nham, phường Yên Hòa, thành phố Hà Nội",
+      "operator_company": "Công ty HomeCare Hà Nội",
+      "hotline": "0589639277",
+      "total_floors": null,
+      "basement_floors": null,
+      "notes": ""
+    },
+    "towers": [
+      {
+        "code": "A",
+        "service_floors": 1,
+        "apartment_floors": 15,
+        "total_floors": 16,
+        "basement_floors": 2,
+        "apartments_per_floor": 8,
+        "residential_area_sqm": 10000,
+        "service_area_sqm": 1200,
+        "rented_service_area_sqm": 0,
+        "community_area_sqm": 300,
+        "community_room_status": "free",
+        "community_tenant_name": null,
+        "community_tenant_phone": null,
+        "community_rent_from_month": null,
+        "community_rent_to_month": null,
+        "community_rent_price": null,
+        "community_event_name": null,
+        "community_booker_apartment_code": null,
+        "community_booker_name": null,
+        "community_event_date": null,
+        "community_booked_date": null,
+        "notes": "Tòa A · 1 tầng dịch vụ, 15 tầng căn hộ (đánh số từ tầng 2 đến tầng 16), 2 tầng hầm"
+      }
+    ],
+    "apartment_stacks": [
+      {
+        "tower_code": "A",
+        "stack_number": 1,
+        "apartment_type": "2BR",
+        "bathroom_count": 2,
+        "area_sqm": 72.5,
+        "notes": "Trục 01"
+      },
+      {
+        "tower_code": "A",
+        "stack_number": 2,
+        "apartment_type": "1BR",
+        "bathroom_count": 1,
+        "area_sqm": 52.0,
+        "notes": "Trục 02"
+      },
+      {
+        "tower_code": "A",
+        "stack_number": 3,
+        "apartment_type": "2BR",
+        "bathroom_count": 2,
+        "area_sqm": 68.0,
+        "notes": "Trục 03"
+      },
+      {
+        "tower_code": "A",
+        "stack_number": 4,
+        "apartment_type": "2BR",
+        "bathroom_count": 2,
+        "area_sqm": 74.0,
+        "notes": "Trục 04"
+      },
+      {
+        "tower_code": "A",
+        "stack_number": 5,
+        "apartment_type": "3BR",
+        "bathroom_count": 2,
+        "area_sqm": 96.0,
+        "notes": "Trục 05"
+      },
+      {
+        "tower_code": "A",
+        "stack_number": 6,
+        "apartment_type": "Studio",
+        "bathroom_count": 1,
+        "area_sqm": 42.0,
+        "notes": "Trục 06"
+      },
+      {
+        "tower_code": "A",
+        "stack_number": 7,
+        "apartment_type": "2BR",
+        "bathroom_count": 2,
+        "area_sqm": 70.0,
+        "notes": "Trục 07"
+      },
+      {
+        "tower_code": "A",
+        "stack_number": 8,
+        "apartment_type": "3BR",
+        "bathroom_count": 3,
+        "area_sqm": 102.0,
+        "notes": "Trục 08"
+      }
+    ],
+    "apartments_csv_file": "",
+    "apartments": [
+      {
+        "tower_code": "A",
+        "floor_number": 2,
+        "apartment_number": 1,
+        "apartment_code": "201-A",
+        "status": "not_handed_over",
+        "contact_name": "",
+        "contact_phone": "",
+        "contact_email": "",
+        "contact_notes": "",
+        "tenant_name": "",
+        "tenant_phone": "",
+        "tenant_email": "",
+        "handover_date": "",
+        "apartment_type_override": "",
+        "bathroom_count_override": null,
+        "area_sqm_override": null,
+        "notes": "Ví dụ căn chưa bàn giao (nếu status là owner_occupied hoặc rented thì bắt buộc nhập contact_name và contact_phone)"
+      },
+      {
+        "tower_code": "A",
+        "floor_number": 2,
+        "apartment_number": 2,
+        "apartment_code": "202-A",
+        "status": "vacant",
+        "contact_name": "Nguyễn Văn Mẫu",
+        "contact_phone": "0901000202",
+        "contact_email": "",
+        "contact_notes": "Chủ hộ đã nhận bàn giao, nhà đang trống",
+        "tenant_name": "",
+        "tenant_phone": "",
+        "tenant_email": "",
+        "handover_date": "2026-01-15",
+        "apartment_type_override": "",
+        "bathroom_count_override": null,
+        "area_sqm_override": null,
+        "notes": ""
+      }
+    ],
+    "management_board_members": []
+  },
+  "finance": {
+    "funds": [
+      {
+        "kind": "operation",
+        "name": "Quỹ Hoạt động",
+        "opening_balance": 0,
+        "opening_balance_date": "2026-01-01",
+        "notes": "Quỹ Hoạt động"
+      },
+      {
+        "kind": "maintenance",
+        "name": "Quỹ bảo trì",
+        "opening_balance": 0,
+        "opening_balance_date": "2026-01-01",
+        "notes": "Quỹ bảo trì"
+      },
+      {
+        "kind": "board",
+        "name": "Quỹ Ban quản trị",
+        "opening_balance": 0,
+        "opening_balance_date": "2026-01-01",
+        "notes": "Quỹ Ban quản trị"
+      }
+    ],
+    "maintenance_limits": [],
+    "maintenance_spending": [],
+    "fund_transactions": []
+  },
+  "operations": {
+    "technical_systems": [],
+    "assets": [],
+    "issues": [],
+    "maintenance_records": [],
+    "inspections": [],
+    "inspection_items": [],
+    "tasks": [],
+    "quick_capture_drafts": [],
+    "attachments": []
+  }
+}
