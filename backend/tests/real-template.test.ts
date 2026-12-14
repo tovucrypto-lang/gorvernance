@@ -159,3 +159,42 @@ test("Rejects non-empty operations or invalid owner_occupied contact in template
   ];
   assert.throws(() => buildWorkspaceStateFromTemplate(badApt), /contact_name và contact_phone/);
 });
+
+test("Worker runs cleanly without R2 bindings configured and returns 503 on upload/backup", async () => {
+  const harness = createLocalTestHarness({ seeded: true });
+  const envWithoutR2 = { ...harness.env, ATTACHMENTS: undefined, BACKUPS: undefined };
+  const token = await loginToken(harness, "owner@bqt.local", "Test@123456");
+
+  const meRes = await worker.fetch(
+    new Request("https://worker.local/v1/me", { headers: { authorization: `Bearer ${token}` } }),
+    envWithoutR2,
+  );
+  assert.equal(meRes.status, 200);
+  const meJson = await meRes.json() as { workspaces: Array<{ id: string }> };
+  const wsId = meJson.workspaces[0].id;
+
+  const uploadRes = await worker.fetch(
+    new Request(`https://worker.local/v1/workspaces/${wsId}/attachments`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "image/png",
+        "x-file-name": "test.png",
+      },
+      body: new Uint8Array([1, 2, 3, 4]),
+    }),
+    envWithoutR2,
+  );
+  assert.equal(uploadRes.status, 503);
+
+  const backupRes = await worker.fetch(
+    new Request(`https://worker.local/v1/workspaces/${wsId}/backups`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+    }),
+    envWithoutR2,
+  );
+  assert.equal(backupRes.status, 503);
+
+  await worker.scheduled({ cron: "0 2 * * *", scheduledTime: Date.now() }, envWithoutR2);
+});

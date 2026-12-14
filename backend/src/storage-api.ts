@@ -1,7 +1,7 @@
 import { ApiError, json, readJson } from "./errors";
 import { requireAdmin, requirePermission } from "./authorization";
 import { queryPath, supabaseAdminRpc, supabaseRest, supabaseServiceRest } from "./supabase";
-import type { AuthenticatedUser, Env, R2ObjectLike } from "./types";
+import type { AuthenticatedUser, Env, R2BucketLike, R2ObjectLike } from "./types";
 
 type StorageContext = {
   request: Request;
@@ -108,6 +108,20 @@ function isWorkspaceAttachmentKey(key: string, workspaceId: string): boolean {
   return key.startsWith(`workspace/${workspaceId}/attachments/`);
 }
 
+function requireAttachmentsBucket(env: Env): R2BucketLike {
+  if (!env.ATTACHMENTS) {
+    throw new ApiError(503, "storage_not_configured", "Lưu trữ tệp đính kèm R2 chưa được kích hoạt.");
+  }
+  return env.ATTACHMENTS;
+}
+
+function requireBackupsBucket(env: Env): R2BucketLike {
+  if (!env.BACKUPS) {
+    throw new ApiError(503, "backup_storage_not_configured", "Lưu trữ sao lưu R2 chưa được kích hoạt.");
+  }
+  return env.BACKUPS;
+}
+
 async function markBackupFailed(env: Env, jobId: string, workspaceId: string, errorCode: string) {
   await supabaseServiceRest(env, queryPath("backup_jobs", { id: `eq.${jobId}`, workspace_id: `eq.${workspaceId}` }), {
     method: "PATCH", headers: { prefer: "return=minimal" },
@@ -116,6 +130,7 @@ async function markBackupFailed(env: Env, jobId: string, workspaceId: string, er
 }
 
 async function performBackup(env: Env, workspaceId: string, actorId: string): Promise<BackupJob> {
+  const backupsBucket = requireBackupsBucket(env);
   const created = await supabaseServiceRest<BackupJob[]>(env, "backup_jobs", {
     method: "POST", headers: { prefer: "return=representation" },
     body: JSON.stringify({ workspace_id: workspaceId, initiated_by: actorId, status: "running" }),
@@ -142,12 +157,13 @@ async function performBackup(env: Env, workspaceId: string, actorId: string): Pr
       if (!attachment.id || !attachment.object_key || !isWorkspaceAttachmentKey(attachment.object_key, workspaceId)) {
         throw new ApiError(500, "backup_attachment_scope_invalid", "Bản sao lưu gặp tệp ngoài phạm vi workspace.");
       }
-      const source = await env.ATTACHMENTS.get(attachment.object_key);
+      const attachmentsBucket = requireAttachmentsBucket(env);
+      const source = await attachmentsBucket.get(attachment.object_key);
       if (!source) throw new ApiError(500, "attachment_object_missing", "Thiếu tệp đính kèm trong bộ lưu trữ.");
       const bytes = await objectBytes(source, maxAttachmentBytes);
       if (await sha256Hex(bytes) !== attachment.checksum_sha256) throw new ApiError(500, "backup_attachment_checksum_invalid", "Checksum của tệp đính kèm không khớp.");
       const backupKey = `${prefix}/attachments/${attachment.id}`;
-      await env.BACKUPS.put(backupKey, bytes, { httpMetadata: { contentType: attachment.content_type } });
+      await backupsBucket.put(backupKey, bytes, { httpMetadata: { contentType: attachment.content_type } });
       writtenKeys.push(backupKey);
       sizeBytes += bytes.byteLength;
       manifest.push({ id: attachment.id, key: backupKey, checksumSha256: attachment.checksum_sha256, sizeBytes: bytes.byteLength });
@@ -158,7 +174,7 @@ async function performBackup(env: Env, workspaceId: string, actorId: string): Pr
     if (snapshotBytes.byteLength + sizeBytes > maxSnapshotBytes) throw new ApiError(413, "backup_size_limit", "Bản sao lưu vượt giới hạn 50 MB của cấu hình hiện tại.");
     const snapshotKey = `${prefix}/snapshot.json`;
     const snapshotChecksum = await sha256Hex(snapshotBytes);
-    await env.BACKUPS.put(snapshotKey, snapshotBytes, { httpMetadata: { contentType: "application/json; charset=utf-8" } });
+    await backupsBucket.put(snapshotKey, snapshotBytes, { httpMetadata: { contentType: "application/json; charset=utf-8" } });
     writtenKeys.push(snapshotKey);
     sizeBytes += snapshotBytes.byteLength;
     const updated = await supabaseServiceRest<BackupJob[]>(env, queryPath("backup_jobs", {
@@ -178,18 +194,18 @@ async function performBackup(env: Env, workspaceId: string, actorId: string): Pr
     if (!updated[0]) throw new ApiError(502, "backup_job_finalize_failed", "Không thể xác nhận tác vụ sao lưu.");
     return updated[0];
   } catch (error) {
-    await Promise.all(writtenKeys.map((key) => env.BACKUPS.delete(key)));
+    await Promise.all(writtenKeys.map((key) => backupsBucket.delete(key)));
     const errorCode = error instanceof ApiError ? error.code : "backup_failed";
     await markBackupFailed(env, job.id, workspaceId, errorCode);
     throw error;
   }
 }
 
-async function listBackupObjects(env: Env, prefix: string): Promise<string[]> {
+async function listBackupObjects(backupsBucket: R2BucketLike, prefix: string): Promise<string[]> {
   const keys: string[] = [];
   let cursor: string | undefined;
   do {
-    const page = await env.BACKUPS.list({ prefix, cursor, limit: 1000 });
+    const page = await backupsBucket.list({ prefix, cursor, limit: 1000 });
     keys.push(...page.objects.map((item) => item.key));
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor);
@@ -197,22 +213,25 @@ async function listBackupObjects(env: Env, prefix: string): Promise<string[]> {
 }
 
 async function cleanupBackupRetention(env: Env, workspaceId: string) {
+  const backupsBucket = env.BACKUPS;
+  if (!backupsBucket) return;
   const days = Math.max(1, Math.min(365, Number(env.BACKUP_RETENTION_DAYS ?? "30") || 30));
   const before = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
   const expired = await supabaseServiceRest<Array<Pick<BackupJob, "id" | "object_key">>>(env, queryPath("backup_jobs", {
     workspace_id: `eq.${workspaceId}`, status: "eq.completed", created_at: `lt.${before}`,
   }, "id,object_key"));
   for (const job of expired) {
-    if (job.object_key) await env.BACKUPS.delete(job.object_key);
+    if (job.object_key) await backupsBucket.delete(job.object_key);
     const prefix = `workspace/${workspaceId}/backups/${job.id}/attachments/`;
-    const keys = await listBackupObjects(env, prefix);
-    if (keys.length) await env.BACKUPS.delete(keys);
+    const keys = await listBackupObjects(backupsBucket, prefix);
+    if (keys.length) await backupsBucket.delete(keys);
     await supabaseServiceRest(env, queryPath("backup_jobs", { workspace_id: `eq.${workspaceId}`, id: `eq.${job.id}` }), { method: "DELETE" });
   }
 }
 
 async function uploadAttachment(context: StorageContext): Promise<Response> {
   await requirePermission(context.env, context.accessToken, context.user, context.workspaceId, "attachments", "create");
+  const attachmentsBucket = requireAttachmentsBucket(context.env);
   const fileName = safeFileName(decodeFileNameHeader(context.request.headers.get("x-file-name")));
   const contentType = context.request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
   if (!allowedContentTypes.has(contentType)) throw new ApiError(415, "file_type_not_allowed", "Chỉ hỗ trợ ảnh JPEG/PNG/WebP và PDF.");
@@ -231,7 +250,7 @@ async function uploadAttachment(context: StorageContext): Promise<Response> {
   const id = crypto.randomUUID();
   const key = attachmentKey(context.workspaceId, id);
   const checksum = await sha256Hex(bytes);
-  await context.env.ATTACHMENTS.put(key, bytes, { httpMetadata: { contentType } });
+  await attachmentsBucket.put(key, bytes, { httpMetadata: { contentType } });
   try {
     const rows = await supabaseRest<Array<Record<string, unknown>>>(context.env, context.accessToken, "attachments", {
       method: "POST", headers: { prefer: "return=representation" },
@@ -252,19 +271,20 @@ async function uploadAttachment(context: StorageContext): Promise<Response> {
     const { object_key: _objectKey, ...publicMetadata } = saved;
     return json({ attachment: publicMetadata }, 201);
   } catch (error) {
-    await context.env.ATTACHMENTS.delete(key);
+    await attachmentsBucket.delete(key);
     throw error;
   }
 }
 
 async function downloadAttachment(context: StorageContext, attachmentId: string): Promise<Response> {
   await requirePermission(context.env, context.accessToken, context.user, context.workspaceId, "attachments", "view");
+  const attachmentsBucket = requireAttachmentsBucket(context.env);
   const rows = await supabaseRest<StoredAttachment[]>(context.env, context.accessToken, queryPath("attachments", {
     id: `eq.${attachmentId}`, workspace_id: `eq.${context.workspaceId}`, deleted_at: "is.null", limit: "1",
   }, "id,object_key,file_name,content_type,size_bytes,checksum_sha256"));
   const metadata = rows[0];
   if (!metadata || !isWorkspaceAttachmentKey(metadata.object_key, context.workspaceId)) throw new ApiError(404, "attachment_not_found", "Không tìm thấy tệp đính kèm.");
-  const object = await context.env.ATTACHMENTS.get(metadata.object_key);
+  const object = await attachmentsBucket.get(metadata.object_key);
   if (!object) throw new ApiError(404, "attachment_object_missing", "Tệp không còn trong bộ lưu trữ.");
   const body = object.body ?? new Blob([await object.arrayBuffer()]).stream();
   const headers = new Headers({
@@ -299,6 +319,7 @@ async function deleteAttachment(context: StorageContext, attachmentId: string): 
 
 async function restoreBackup(context: StorageContext, backupId: string): Promise<Response> {
   await requireAdmin(context.env, context.accessToken, context.user, context.workspaceId);
+  const backupsBucket = requireBackupsBucket(context.env);
   const body = await readJson<{ confirm?: boolean }>(context.request);
   if (body?.confirm !== true) throw new ApiError(400, "restore_confirmation_required", "Cần xác nhận khôi phục dữ liệu workspace.");
   const jobs = await supabaseServiceRest<BackupJob[]>(context.env, queryPath("backup_jobs", {
@@ -306,7 +327,7 @@ async function restoreBackup(context: StorageContext, backupId: string): Promise
   }));
   const job = jobs[0];
   if (!job?.object_key || !job.checksum_sha256) throw new ApiError(404, "backup_not_found", "Không tìm thấy bản sao lưu hoàn tất.");
-  const object = await context.env.BACKUPS.get(job.object_key);
+  const object = await backupsBucket.get(job.object_key);
   if (!object) throw new ApiError(404, "backup_object_missing", "Tệp sao lưu không còn trong bộ lưu trữ.");
   const snapshotBytes = await objectBytes(object);
   if (await sha256Hex(snapshotBytes) !== job.checksum_sha256) throw new ApiError(422, "backup_checksum_invalid", "Checksum của bản sao lưu không hợp lệ.");
@@ -333,12 +354,13 @@ async function restoreBackup(context: StorageContext, backupId: string): Promise
       if (!item || typeof item.key !== "string" || typeof item.checksumSha256 !== "string") {
         throw new ApiError(422, "backup_attachment_manifest_invalid", "Bản sao lưu thiếu manifest của tệp đính kèm.");
       }
-      const source = await context.env.BACKUPS.get(item.key);
+      const attachmentsBucket = requireAttachmentsBucket(context.env);
+      const source = await backupsBucket.get(item.key);
       if (!source) throw new ApiError(422, "backup_attachment_missing", "Bản sao lưu thiếu một tệp đính kèm.");
       const bytes = await objectBytes(source, maxAttachmentBytes);
       if (await sha256Hex(bytes) !== item.checksumSha256) throw new ApiError(422, "backup_attachment_checksum_invalid", "Checksum của tệp đính kèm không hợp lệ.");
       const key = attachmentKey(context.workspaceId, crypto.randomUUID());
-      await context.env.ATTACHMENTS.put(key, bytes, { httpMetadata: { contentType: String(metadata.content_type ?? "application/octet-stream") } });
+      await attachmentsBucket.put(key, bytes, { httpMetadata: { contentType: String(metadata.content_type ?? "application/octet-stream") } });
       newAttachmentKeys.push(key);
       restoredAttachments.push({ ...metadata, object_key: key, size_bytes: bytes.byteLength, deleted_at: null, deleted_by: null });
     }
@@ -360,13 +382,15 @@ async function restoreBackup(context: StorageContext, backupId: string): Promise
       const orphanKeys = previousAttachments
         .map((item) => item.object_key)
         .filter((key) => isWorkspaceAttachmentKey(key, context.workspaceId) && !currentKeys.has(key));
-      if (orphanKeys.length) await context.env.ATTACHMENTS.delete(orphanKeys);
+      if (orphanKeys.length && context.env.ATTACHMENTS) await context.env.ATTACHMENTS.delete(orphanKeys);
     } catch {
       console.error("Restore cleanup deferred", { workspaceId: context.workspaceId });
     }
     return json({ restored: true, backupId, preRestoreBackupId: preRestoreBackup.id, result: restored });
   } catch (error) {
-    await Promise.all(newAttachmentKeys.map((key) => context.env.ATTACHMENTS.delete(key)));
+    if (context.env.ATTACHMENTS) {
+      await Promise.all(newAttachmentKeys.map((key) => context.env.ATTACHMENTS!.delete(key)));
+    }
     throw error;
   }
 }
@@ -382,12 +406,13 @@ export async function handleStorageRoute(context: StorageContext): Promise<Respo
   const backupDownload = urlPath.match(/^\/v1\/workspaces\/([^/]+)\/backups\/([0-9a-f-]{36})\/download$/i);
   if (backupDownload && context.request.method.toUpperCase() === "GET") {
     await requireAdmin(context.env, context.accessToken, context.user, context.workspaceId);
+    const backupsBucket = requireBackupsBucket(context.env);
     const jobs = await supabaseServiceRest<BackupJob[]>(context.env, queryPath("backup_jobs", {
       id: `eq.${backupDownload[2]}`, workspace_id: `eq.${context.workspaceId}`, status: "eq.completed", limit: "1",
     }));
     const job = jobs[0];
     if (!job?.object_key) throw new ApiError(404, "backup_not_found", "Không tìm thấy bản sao lưu hoàn tất.");
-    const object = await context.env.BACKUPS.get(job.object_key);
+    const object = await backupsBucket.get(job.object_key);
     if (!object) throw new ApiError(404, "backup_object_missing", "Tệp sao lưu không còn trong bộ lưu trữ.");
     return new Response(object.body ?? new Blob([await object.arrayBuffer()]).stream(), {
       headers: {
@@ -454,6 +479,7 @@ export async function handleStorageRoute(context: StorageContext): Promise<Respo
 }
 
 export async function runScheduledBackups(env: Env): Promise<void> {
+  if (!env.BACKUPS) return;
   const workspaces = await supabaseServiceRest<Array<{ id: string }>>(env, "workspaces?select=id");
   for (const workspace of workspaces) {
     const owners = await supabaseServiceRest<Array<{ user_id: string }>>(env, queryPath("workspace_members", {

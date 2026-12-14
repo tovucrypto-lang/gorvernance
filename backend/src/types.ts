@@ -6,8 +6,8 @@ export interface Env {
   CORS_ALLOWED_ORIGINS?: string;
   API_PREFIX?: string;
   BACKUP_RETENTION_DAYS?: string;
-  ATTACHMENTS: R2BucketLike;
-  BACKUPS: R2BucketLike;
+  ATTACHMENTS?: R2BucketLike;
+  BACKUPS?: R2BucketLike;
   /** Optional fetch implementation injected by local test server or automated tests. */
   INTERNAL_FETCH?: typeof fetch;
 }

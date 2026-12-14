@@ -285,7 +285,7 @@ class LocalR2Bucket implements R2BucketLike {
 }
 
 export interface LocalTestHarness {
-  env: Env;
+  env: Env & { ATTACHMENTS: R2BucketLike; BACKUPS: R2BucketLike };
   db: LocalDbState;
   telemetry: { supabaseSubrequests: number; r2Operations: number; resetCounters: () => void };
   handleAuthHttp: (request: Request) => Promise<Response>;
@@ -2220,7 +2220,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     return jsonRes({ message: "Method not allowed" }, 405);
   }
 
-  const env: Env = {
+  const env: Env & { ATTACHMENTS: R2BucketLike; BACKUPS: R2BucketLike } = {
     SUPABASE_URL: LOCAL_SUPABASE_URL,
     SUPABASE_ANON_KEY: LOCAL_ANON_KEY,
     SUPABASE_SERVICE_ROLE_KEY: LOCAL_SERVICE_KEY,

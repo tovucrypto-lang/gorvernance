@@ -8,10 +8,11 @@
     "API_PREFIX": "/v1",
     "BACKUP_RETENTION_DAYS": "30"
   },
-  "r2_buckets": [
-    { "binding": "ATTACHMENTS", "bucket_name": "building-governance-attachments" },
-    { "binding": "BACKUPS", "bucket_name": "building-governance-backups" }
-  ],
+  // R2 temporarily disabled until R2 buckets are created in Cloudflare:
+  // "r2_buckets": [
+  //   { "binding": "ATTACHMENTS", "bucket_name": "building-governance-attachments" },
+  //   { "binding": "BACKUPS", "bucket_name": "building-governance-backups" }
+  // ],
   "triggers": { "crons": ["0 2 * * *"] }
 }
 
