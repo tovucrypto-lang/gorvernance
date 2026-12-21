@@ -7,15 +7,15 @@
 
 ---
 
-## Tải App Android (Phiên bản v1.0.0)
+## Tải App Android (Phiên bản v1.1.0)
 
-- 👉 **[Tải ngay file cài đặt Android (.apk) — v1.0.0](https://github.com/tovucrypto-lang/gorvernance/releases/download/v1.0.0/BuildingGovernance-v1.0.0.apk)** *(Android 8.0 trở lên · ~14 MB)*
+- 👉 **[Tải ngay file cài đặt Android (.apk) — v1.1.0](https://github.com/tovucrypto-lang/gorvernance/releases/download/v1.1.0/BuildingGovernance-v1.1.0.apk)** *(Android 8.0 trở lên · ~2 MB · bản Production đã ký)*
 - 📦 **[Xem tất cả bản phát hành (Releases)](https://github.com/tovucrypto-lang/gorvernance/releases/latest)**
 
 ### Hướng dẫn cài đặt trên điện thoại Android
 
 1. Mở link **Tải ngay file cài đặt Android (.apk)** ở trên bằng trình duyệt trên điện thoại (Chrome, Samsung Internet...).
-2. Chạm vào file `BuildingGovernance-v1.0.0.apk` vừa tải về để cài đặt.
+2. Chạm vào file `BuildingGovernance-v1.1.0.apk` vừa tải về để cài đặt.
 3. Nếu điện thoại hỏi *"Cho phép cài đặt ứng dụng từ nguồn không xác định"*, bật **Cho phép** rồi chọn **Cài đặt** *(nếu Google Play Protect hiện nhắc nhở app nội bộ chưa đưa lên CH Play, chọn **Vẫn cài đặt**)*.
 4. Mở ứng dụng và đăng nhập bằng **Email + Mật khẩu** do Admin Ban Quản Trị cấp.
 
@@ -79,15 +79,17 @@ Dành cho Admin khi cần chuẩn bị dữ liệu tòa nhà ban đầu (thông 
    ```
 3. **Bootstrap Admin đầu tiên** (xem [`backend/docs/bootstrap.md`](backend/docs/bootstrap.md)): tạo user trong Supabase Auth (bật **Auto Confirm User**), gọi `POST https://<worker-url>/internal/bootstrap/owner` với `BOOTSTRAP_TOKEN`, sau đó chạy `wrangler secret delete BOOTSTRAP_TOKEN`.
 
-### Tự build Android APK
+### Tự build Android APK Production
 
-1. Tạo `app/secrets.properties` từ [`app/secrets.properties.example`](app/secrets.properties.example) (`SUPABASE_URL`, `SUPABASE_ANON_KEY`, `API_BASE_URL`).
-2. Build từ thư mục `app/`:
+1. Tạo `app/secrets.properties` từ [`app/secrets.properties.example`](app/secrets.properties.example) với `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `API_BASE_URL` trỏ tới môi trường live (`https://`).
+2. Chạy script build production sạch yếu tố test cục bộ và tự ký APK:
    ```bash
-   cd app
-   JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" \
-     GRADLE_USER_HOME="../.tooling/gradle-home" \
-     ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon
+   scripts/build-production.sh
+   ```
+   *(File APK xuất ra tại `dist/BuildingGovernance-v1.1.0-prod.apk` kèm checksum `.sha256`.)*
+3. Kiểm thử đăng nhập / đăng xuất live trên thiết bị hoặc emulator:
+   ```bash
+   PROD_TEST_EMAIL="email-live" PROD_TEST_PASSWORD="mat-khau-live" scripts/test-production-login.sh
    ```
 
 </details>

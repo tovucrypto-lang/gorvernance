@@ -11,6 +11,7 @@ interface AppBackend {
     fun signIn(email: String, password: String): AuthSession
     fun createAccount(email: String, password: String): AuthSession?
     fun refresh(session: AuthSession): AuthSession
+    fun requestPasswordReset(email: String): String
     fun acceptInvitation(accessToken: String, invitationToken: String): JSONObject
     fun me(accessToken: String): MeResponse
     fun updateMyProfile(

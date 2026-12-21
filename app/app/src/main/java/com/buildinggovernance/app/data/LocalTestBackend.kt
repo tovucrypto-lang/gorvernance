@@ -716,6 +716,20 @@ object LocalTestBackend : AppBackend {
     }
 
     @Synchronized
+    override fun requestPasswordReset(email: String): String {
+        val clean = email.trim().lowercase()
+        if (clean.isBlank() || !clean.contains("@")) {
+            throw BackendFailure(422, "Vui lòng nhập email hợp lệ để khôi phục mật khẩu.")
+        }
+        val exists = accounts.any { it.email.equals(clean, ignoreCase = true) }
+        return if (exists) {
+            "Đã ghi nhận yêu cầu đặt lại mật khẩu cho $clean (môi trường test cục bộ dùng mật khẩu mẫu $TEST_PASSWORD hoặc đổi trong Tài khoản)."
+        } else {
+            "Nếu email $clean tồn tại trên hệ thống, hướng dẫn đặt lại mật khẩu đã được gửi."
+        }
+    }
+
+    @Synchronized
     override fun acceptInvitation(accessToken: String, invitationToken: String): JSONObject {
         val u = actor(accessToken)
         if (membersList.any { it.userId == u.id }) throw BackendFailure(409, "Tài khoản đã thuộc workspace.")

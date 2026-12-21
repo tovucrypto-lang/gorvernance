@@ -1467,6 +1467,15 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       return jsonRes(issueTokens(user), 200);
     }
 
+    if (p === "/auth/v1/recover" && request.method === "POST") {
+      const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+      const email = String(body.email ?? "").trim().toLowerCase();
+      if (!email || !email.includes("@")) {
+        return jsonRes({ msg: "Email không hợp lệ." }, 422);
+      }
+      return jsonRes({}, 200);
+    }
+
     if (p === "/auth/v1/user" && request.method === "GET") {
       try {
         const auth = resolveSession(request.headers.get("authorization"));

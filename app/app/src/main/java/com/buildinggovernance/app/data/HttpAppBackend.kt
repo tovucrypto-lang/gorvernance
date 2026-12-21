@@ -99,6 +99,22 @@ class HttpAppBackend : AppBackend {
         )
     }
 
+    override fun requestPasswordReset(email: String): String {
+        requireConfigured(BuildConfig.SUPABASE_URL, "SUPABASE_URL")
+        requireConfigured(BuildConfig.SUPABASE_ANON_KEY, "SUPABASE_ANON_KEY")
+        val clean = email.trim()
+        if (clean.isBlank() || !clean.contains("@")) {
+            throw BackendFailure(422, "Vui lòng nhập email hợp lệ để khôi phục mật khẩu.")
+        }
+        requestJson(
+            url = "${BuildConfig.SUPABASE_URL.trimEnd('/')}/auth/v1/recover",
+            method = "POST",
+            body = JSONObject().put("email", clean).toString(),
+            headers = mapOf("apikey" to BuildConfig.SUPABASE_ANON_KEY),
+        )
+        return "Đã gửi hướng dẫn đặt lại mật khẩu tới $clean. Vui lòng kiểm tra hộp thư đến hoặc Spam."
+    }
+
     override fun members(accessToken: String, workspaceId: String): List<WorkspaceMember> =
         requestJson(workspaceUrl(workspaceId, "members"), "GET", headers = authHeader(accessToken))
             .optJSONArray("members").toObjectList().map(JsonMappers::parseMember)
@@ -747,10 +763,19 @@ class HttpAppBackend : AppBackend {
 
     private fun responseMessage(status: Int, responseText: String): String {
         val response = runCatching { JSONObject(responseText) }.getOrElse { JSONObject() }
-        return response.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
+        val raw = response.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }
             ?: response.optString("error_description").takeIf { it.isNotBlank() }
             ?: response.optString("msg").takeIf { it.isNotBlank() }
-            ?: "Yêu cầu thất bại (HTTP $status)."
+            ?: return "Yêu cầu thất bại (HTTP $status)."
+        return when {
+            raw.equals("Invalid login credentials", ignoreCase = true) ->
+                "Tên đăng nhập hoặc mật khẩu không đúng."
+            raw.equals("Email not confirmed", ignoreCase = true) ->
+                "Tài khoản chưa xác nhận email."
+            raw.contains("missing email", ignoreCase = true) ->
+                "Vui lòng nhập tên đăng nhập hoặc email."
+            else -> raw
+        }
     }
 
     private fun JSONObject.toSession(expiresIn: Long): AuthSession = AuthSession(

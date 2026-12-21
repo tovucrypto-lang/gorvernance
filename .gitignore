@@ -6,6 +6,9 @@
 app/.gradle/
 app/local.properties
 app/secrets.properties
+app/keystore.properties
+app/keystore/
+dist/
 app/build/
 app/app/build/
 backend/node_modules/

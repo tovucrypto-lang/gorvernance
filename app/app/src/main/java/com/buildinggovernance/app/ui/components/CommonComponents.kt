@@ -901,15 +901,25 @@ object AppToastController {
     private var seq by mutableStateOf(0L)
     var currentMessage by mutableStateOf<String?>(null)
         private set
+    var currentIsError by mutableStateOf(false)
+        private set
+    var currentShowClose by mutableStateOf(false)
+        private set
     var currentId by mutableStateOf(0L)
         private set
 
-    fun show(message: String) {
+    fun show(message: String, isError: Boolean = false, showClose: Boolean = isError) {
         val clean = message.trim()
         if (clean.isBlank()) return
         seq += 1L
         currentId = seq
+        currentIsError = isError
+        currentShowClose = showClose
         currentMessage = clean
+    }
+
+    fun showError(message: String, showClose: Boolean = true) {
+        show(message = message, isError = true, showClose = showClose)
     }
 
     fun dismiss() {
@@ -921,6 +931,8 @@ object AppToastController {
 fun AppToastOverlay(modifier: Modifier = Modifier) {
     val msg = AppToastController.currentMessage
     val toastId = AppToastController.currentId
+    val isError = AppToastController.currentIsError
+    val showClose = AppToastController.currentShowClose
 
     LaunchedEffect(toastId) {
         if (AppToastController.currentMessage != null) {
@@ -938,29 +950,53 @@ fun AppToastOverlay(modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         val colors = BqtTheme.colors
+        val containerColor = if (isError) colors.status.danger.solid else colors.text.primary
+        val contentColor = if (isError) colors.status.danger.onSolid else colors.text.inverse
+        val borderColor = if (isError) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.14f)
+        val leadingIcon = if (isError) BqtIcons.Alert.solid else BqtIcons.CheckCircle.solid
+        val leadingTint = if (isError) contentColor else Color(0xFF4ADE80)
         Surface(
-            color = colors.text.primary,
-            contentColor = colors.text.inverse,
-            shape = BqtTheme.radius.fullShape,
+            color = containerColor,
+            contentColor = contentColor,
+            shape = RoundedCornerShape(24.dp),
             shadowElevation = BqtTheme.elevation.floating,
-            border = BorderStroke(BqtTheme.strokes.card, Color.White.copy(alpha = 0.14f)),
+            border = BorderStroke(BqtTheme.strokes.card, borderColor),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                modifier = Modifier.padding(
+                    start = 18.dp,
+                    end = if (showClose) 10.dp else 18.dp,
+                    top = 10.dp,
+                    bottom = 10.dp,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Icon(
-                    imageVector = BqtIcons.CheckCircle.solid,
+                    imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = Color(0xFF4ADE80),
+                    tint = leadingTint,
                     modifier = Modifier.size(18.dp),
                 )
                 Text(
                     text = msg.orEmpty(),
                     style = BqtTheme.typography.bodyMd,
-                    color = colors.text.inverse,
+                    color = contentColor,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (showClose) {
+                    IconButton(
+                        onClick = { AppToastController.dismiss() },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = BqtIcons.Close.line,
+                            contentDescription = "Đóng thông báo",
+                            tint = contentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
     }
