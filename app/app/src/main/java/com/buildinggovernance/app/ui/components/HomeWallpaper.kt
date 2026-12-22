@@ -3,6 +3,7 @@ package com.buildinggovernance.app.ui.components
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
@@ -21,9 +22,20 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import com.buildinggovernance.app.ui.designsystem.components.NOVAT_X_LOGO_CANVAS_SIZE
+import com.buildinggovernance.app.ui.designsystem.components.NOVAT_X_LOGO_OFFSET_X
+import com.buildinggovernance.app.ui.designsystem.components.NOVAT_X_LOGO_OFFSET_Y
+import com.buildinggovernance.app.ui.designsystem.components.NovatXLogoPaths
+import com.buildinggovernance.app.ui.designsystem.components.rememberNovatXLogoPaths
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -46,8 +58,8 @@ enum class HomeWallpaperPreset(
 ) {
     TRUST_BLUE(
         id = "trust_blue",
-        title = "Xanh BQT",
-        subtitle = "Mặc định · Chuẩn nhận diện #076AF5",
+        title = "Xanh NOVAT-X",
+        subtitle = "Mặc định · Logo 2.5D mờ trên #076AF5",
         skyStops = listOf(
             0.00f to Color(0xFF0442A6),
             0.30f to Color(0xFF076AF5),
@@ -316,6 +328,22 @@ fun PresetArchitecturalCanvas(
     preset: HomeWallpaperPreset,
     modifier: Modifier = Modifier,
 ) {
+    val logoPaths = rememberNovatXLogoPaths()
+    val blurPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            style = android.graphics.Paint.Style.FILL
+            maskFilter = BlurMaskFilter(44f, BlurMaskFilter.Blur.NORMAL)
+        }
+    }
+    val softGlowPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            style = android.graphics.Paint.Style.FILL
+            maskFilter = BlurMaskFilter(68f, BlurMaskFilter.Blur.NORMAL)
+        }
+    }
+
     Canvas(modifier = modifier) {
         drawRect(
             brush = Brush.verticalGradient(
@@ -342,54 +370,71 @@ fun PresetArchitecturalCanvas(
             center = Offset(size.width * 0.14f, size.height * 0.28f),
         )
 
-        val skyBaseY = size.height * 0.43f
-        val tower1Left = size.width * 0.64f
-        val tower1W = size.width * 0.14f
-        val tower1Top = size.height * 0.09f
-        val tower2Left = size.width * 0.81f
-        val tower2W = size.width * 0.14f
-        val tower2Top = size.height * 0.13f
-        val silhouetteColor = Color.White.copy(alpha = 0.10f)
-
-        drawRoundRect(
-            color = silhouetteColor,
-            topLeft = Offset(tower1Left, tower1Top),
-            size = Size(tower1W, (skyBaseY - tower1Top).coerceAtLeast(0f)),
-            cornerRadius = CornerRadius(12f, 12f),
-        )
-        drawRoundRect(
-            color = silhouetteColor,
-            topLeft = Offset(tower2Left, tower2Top),
-            size = Size(tower2W, (skyBaseY - tower2Top).coerceAtLeast(0f)),
-            cornerRadius = CornerRadius(12f, 12f),
-        )
-
-        val windowColor = if (preset.litWindows) {
-            Color(0xFFFDE68A).copy(alpha = 0.24f)
+        if (preset == HomeWallpaperPreset.TRUST_BLUE) {
+            // Hero logo 2.5D làm mờ trên vùng bầu trời xanh #0442A6 -> #2882FE
+            drawBlurredNovatXLogo25D(
+                paths = logoPaths,
+                blurPaint = blurPaint,
+                ambientPaint = softGlowPaint,
+                center = Offset(size.width * 0.77f, size.height * 0.21f),
+                emblemSize = size.minDimension * 0.68f,
+                rotationDeg = -10f,
+                extrusionColor = Color(0xFF022359).copy(alpha = 0.28f),
+                leftFaceColor = preset.topGlowColor.copy(alpha = 0.22f),
+                centerFaceColor = Color.White.copy(alpha = 0.26f),
+                rightFaceColor = Color(0xFFDBEAFE).copy(alpha = 0.26f),
+                ambientColor = Color.White.copy(alpha = 0.10f),
+            )
         } else {
-            Color.White.copy(alpha = 0.12f)
-        }
-        val windowStep = (size.height * 0.03f).coerceAtLeast(8f)
-        val strokeWidth = (size.height * 0.004f).coerceAtLeast(1.5f)
-        val insetX = (size.width * 0.02f).coerceAtLeast(4f)
-        for (row in 0..11) {
-            val wy = tower1Top + windowStep + row * windowStep
-            if (wy < skyBaseY - windowStep * 0.5f) {
-                drawLine(
-                    color = windowColor,
-                    start = Offset(tower1Left + insetX, wy),
-                    end = Offset(tower1Left + tower1W - insetX, wy),
-                    strokeWidth = strokeWidth,
-                )
+            val skyBaseY = size.height * 0.43f
+            val tower1Left = size.width * 0.64f
+            val tower1W = size.width * 0.14f
+            val tower1Top = size.height * 0.09f
+            val tower2Left = size.width * 0.81f
+            val tower2W = size.width * 0.14f
+            val tower2Top = size.height * 0.13f
+            val silhouetteColor = Color.White.copy(alpha = 0.10f)
+
+            drawRoundRect(
+                color = silhouetteColor,
+                topLeft = Offset(tower1Left, tower1Top),
+                size = Size(tower1W, (skyBaseY - tower1Top).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius(12f, 12f),
+            )
+            drawRoundRect(
+                color = silhouetteColor,
+                topLeft = Offset(tower2Left, tower2Top),
+                size = Size(tower2W, (skyBaseY - tower2Top).coerceAtLeast(0f)),
+                cornerRadius = CornerRadius(12f, 12f),
+            )
+
+            val windowColor = if (preset.litWindows) {
+                Color(0xFFFDE68A).copy(alpha = 0.24f)
+            } else {
+                Color.White.copy(alpha = 0.12f)
             }
-            val wy2 = tower2Top + windowStep + row * windowStep
-            if (wy2 < skyBaseY - windowStep * 0.5f) {
-                drawLine(
-                    color = windowColor,
-                    start = Offset(tower2Left + insetX, wy2),
-                    end = Offset(tower2Left + tower2W - insetX, wy2),
-                    strokeWidth = strokeWidth,
-                )
+            val windowStep = (size.height * 0.03f).coerceAtLeast(8f)
+            val strokeWidth = (size.height * 0.004f).coerceAtLeast(1.5f)
+            val insetX = (size.width * 0.02f).coerceAtLeast(4f)
+            for (row in 0..11) {
+                val wy = tower1Top + windowStep + row * windowStep
+                if (wy < skyBaseY - windowStep * 0.5f) {
+                    drawLine(
+                        color = windowColor,
+                        start = Offset(tower1Left + insetX, wy),
+                        end = Offset(tower1Left + tower1W - insetX, wy),
+                        strokeWidth = strokeWidth,
+                    )
+                }
+                val wy2 = tower2Top + windowStep + row * windowStep
+                if (wy2 < skyBaseY - windowStep * 0.5f) {
+                    drawLine(
+                        color = windowColor,
+                        start = Offset(tower2Left + insetX, wy2),
+                        end = Offset(tower2Left + tower2W - insetX, wy2),
+                        strokeWidth = strokeWidth,
+                    )
+                }
             }
         }
 
@@ -413,14 +458,84 @@ fun PresetArchitecturalCanvas(
             ),
         )
 
-        drawArc(
-            color = preset.accentArcColor.copy(alpha = 0.06f),
-            startAngle = 190f,
-            sweepAngle = 150f,
-            useCenter = false,
-            topLeft = Offset(-size.width * 0.35f, size.height * 0.62f),
-            size = Size(size.width * 1.15f, size.height * 0.48f),
-            style = Stroke(width = (size.width * 0.06f).coerceAtLeast(8f)),
+        if (preset == HomeWallpaperPreset.TRUST_BLUE) {
+            // Watermark logo 2.5D làm mờ nhẹ trên nền sáng #D6E6FF -> #F6F7F9 phía dưới
+            drawBlurredNovatXLogo25D(
+                paths = logoPaths,
+                blurPaint = blurPaint,
+                ambientPaint = softGlowPaint,
+                center = Offset(size.width * 0.22f, size.height * 0.77f),
+                emblemSize = size.minDimension * 0.60f,
+                rotationDeg = 12f,
+                extrusionColor = Color(0xFF0442A6).copy(alpha = 0.08f),
+                leftFaceColor = preset.accentArcColor.copy(alpha = 0.08f),
+                centerFaceColor = Color(0xFF2882FE).copy(alpha = 0.09f),
+                rightFaceColor = Color(0xFF60A5FA).copy(alpha = 0.10f),
+                ambientColor = preset.accentArcColor.copy(alpha = 0.04f),
+            )
+        } else {
+            drawArc(
+                color = preset.accentArcColor.copy(alpha = 0.06f),
+                startAngle = 190f,
+                sweepAngle = 150f,
+                useCenter = false,
+                topLeft = Offset(-size.width * 0.35f, size.height * 0.62f),
+                size = Size(size.width * 1.15f, size.height * 0.48f),
+                style = Stroke(width = (size.width * 0.06f).coerceAtLeast(8f)),
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawBlurredNovatXLogo25D(
+    paths: NovatXLogoPaths,
+    blurPaint: android.graphics.Paint,
+    ambientPaint: android.graphics.Paint,
+    center: Offset,
+    emblemSize: Float,
+    rotationDeg: Float,
+    extrusionColor: Color,
+    leftFaceColor: Color,
+    centerFaceColor: Color,
+    rightFaceColor: Color,
+    ambientColor: Color,
+) {
+    val s = emblemSize / NOVAT_X_LOGO_CANVAS_SIZE
+    val originX = center.x - emblemSize / 2f
+    val originY = center.y - emblemSize / 2f
+
+    withTransform({
+        rotate(degrees = rotationDeg, pivot = center)
+        translate(left = originX, top = originY)
+        scale(scaleX = s, scaleY = s, pivot = Offset.Zero)
+        translate(left = NOVAT_X_LOGO_OFFSET_X, top = NOVAT_X_LOGO_OFFSET_Y)
+    }) {
+        // Lớp quầng sáng mềm tạo chiều sâu hậu cảnh
+        drawIntoCanvas { canvas ->
+            ambientPaint.color = ambientColor.toArgb()
+            canvas.nativeCanvas.drawPath(paths.leftShield.asAndroidPath(), ambientPaint)
+            canvas.nativeCanvas.drawPath(paths.rightWing.asAndroidPath(), ambientPaint)
+        }
+
+        val pieces = listOf(
+            Triple(paths.leftShield, leftFaceColor, Offset(-12f, 20f)),
+            Triple(paths.centerTower, centerFaceColor, Offset(-9f, 16f)),
+            Triple(paths.rightWing, rightFaceColor, Offset(-10f, 18f)),
         )
+        pieces.forEach { (piecePath, faceColor, extrudeOffset) ->
+            val nativePath = piecePath.asAndroidPath()
+            withTransform({
+                translate(left = extrudeOffset.x, top = extrudeOffset.y)
+            }) {
+                drawIntoCanvas { canvas ->
+                    blurPaint.color = extrusionColor.toArgb()
+                    canvas.nativeCanvas.drawPath(nativePath, blurPaint)
+                }
+            }
+            drawIntoCanvas { canvas ->
+                blurPaint.color = faceColor.toArgb()
+                canvas.nativeCanvas.drawPath(nativePath, blurPaint)
+            }
+        }
     }
 }

@@ -23,7 +23,7 @@ for arg in "$@"; do
   esac
 done
 
-APK="${APK_ARG:-$(ls -t "$ROOT"/dist/BuildingGovernance-v*-prod.apk 2>/dev/null | head -n 1)}"
+APK="${APK_ARG:-$(ls -t "$ROOT"/dist/NOVAT-X-v*-prod.apk "$ROOT"/dist/BuildingGovernance-v*-prod.apk 2>/dev/null | head -n 1)}"
 [[ -f "${APK:-}" ]] || { echo "Không tìm thấy APK production. Chạy scripts/build-production.sh trước."; exit 2; }
 
 SERIAL="${ANDROID_SERIAL:-$("$ADB" devices | awk 'NR>1 && $2=="device" {print $1; exit}')}"
@@ -118,7 +118,7 @@ fi
 
 step "Cài APK production & khởi động sạch"
 if ! out="$("${A[@]}" install -r "$APK" 2>&1)"; then
-  if grep -qE "UPDATE_INCOMPATIBLE|signatures do not match" <<<"$out"; then
+  if grep -qE "UPDATE_INCOMPATIBLE|INSTALL_FAILED_VERSION_DOWNGRADE|signatures do not match" <<<"$out"; then
     log "  Chữ ký khác bản đang cài → gỡ bản cũ rồi cài lại"
     "${A[@]}" uninstall "$PKG" >/dev/null 2>&1
     out="$("${A[@]}" install "$APK" 2>&1)"
@@ -184,7 +184,7 @@ else
   step "Đăng xuất"
   if [[ "$result" == "home" ]] && tap --desc "Mở cài đặt cá nhân" && wait_for 10 --text "Cài đặt cá nhân"; then
     for _ in 1 2 3 4 5 6; do has --text "Đăng xuất" && break; "${A[@]}" shell input swipe 540 1700 540 700 300; sleep 0.5; done
-    if tap --text "Đăng xuất" && wait_for 8 --text "Đăng xuất khỏi tài khoản?" && tap --text "Đăng xuất" --last \
+    if tap --text "Đăng xuất" && wait_for 8 --text "Đăng xuất khỏi tài khoản?" && tap --text "Đăng xuất" --same-row-as "Hủy" \
        && wait_for 15 --text "Bạn quên mật khẩu?"; then
       pass "Xác nhận đăng xuất và quay về màn hình đăng nhập"
     else

@@ -98,12 +98,12 @@ export async function supabaseUpdateAuthUser(
   return parseAuthUserPayload(raw);
 }
 
-export async function supabaseRest<T>(
+async function rawSupabaseRest(
   env: Env,
   accessToken: string,
   path: string,
   init: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const response = await doFetch(env, `${env.SUPABASE_URL}/rest/v1/${path}`, {
     ...init,
     headers: {
@@ -127,9 +127,36 @@ export async function supabaseRest<T>(
     throw new ApiError(502, "database_request_failed", "Không thể xử lý yêu cầu dữ liệu.");
   }
 
+  return response;
+}
+
+export async function supabaseRest<T>(
+  env: Env,
+  accessToken: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const response = await rawSupabaseRest(env, accessToken, path, init);
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export async function supabaseRestCount(
+  env: Env,
+  accessToken: string,
+  path: string,
+  init: RequestInit = {},
+): Promise<{ count: number }> {
+  const headers = new Headers(init.headers);
+  if (!headers.has("prefer")) {
+    headers.set("prefer", "return=minimal, count=exact");
+  }
+  const response = await rawSupabaseRest(env, accessToken, path, { ...init, headers });
+  const range = response.headers.get("content-range") ?? "";
+  const totalPart = range.split("/")[1];
+  const parsed = totalPart ? Number(totalPart) : NaN;
+  return { count: Number.isFinite(parsed) ? parsed : 1 };
 }
 
 export function queryPath(table: string, filters: Record<string, string>, select = "*"): string {
@@ -182,4 +209,43 @@ export async function supabaseServiceRest<T>(env: Env, path: string, init: Reque
   if (response.status === 204) return undefined as T;
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export async function supabaseAdminUpdateUserMetadata(
+  env: Env,
+  userId: string,
+  metaPatch: { phone?: string; full_name?: string },
+): Promise<void> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
+  const existingRes = await doFetch(env, `${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  });
+  let currentMeta: Record<string, unknown> = {};
+  if (existingRes.ok) {
+    const raw = (await existingRes.json()) as { user_metadata?: Record<string, unknown> };
+    if (raw.user_metadata && typeof raw.user_metadata === "object") {
+      currentMeta = raw.user_metadata;
+    }
+  }
+  const updateRes = await doFetch(env, `${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      user_metadata: {
+        ...currentMeta,
+        ...(metaPatch.phone !== undefined ? { phone: metaPatch.phone } : {}),
+        ...(metaPatch.full_name !== undefined ? { full_name: metaPatch.full_name } : {}),
+      },
+    }),
+  });
+  if (!updateRes.ok) {
+    throw new ApiError(502, "auth_admin_update_failed", "Không thể cập nhật thông tin tài khoản.");
+  }
 }

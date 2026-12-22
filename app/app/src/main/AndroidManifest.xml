@@ -4,7 +4,9 @@
 
     <application
         android:allowBackup="false"
-        android:label="Building Governance"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="NOVAT-X"
         android:theme="@style/Theme.BuildingGovernance">
         <activity
             android:name=".MainActivity"

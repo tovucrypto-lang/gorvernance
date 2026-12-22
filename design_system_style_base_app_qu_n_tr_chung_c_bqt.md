@@ -1,6 +1,11 @@
-# Design System Style Base — Ứng dụng Quản trị Chung cư (Ban quản trị)
+# NOVAT-X Design System Style Base — Ứng dụng Quản trị Chung cư (Ban quản trị)
 
 ## Tổng quan định hướng
+* **Tên sản phẩm:** **NOVAT-X** (`BqtTheme.brand.appName`) — Nền tảng Quản trị Chung cư minh bạch dành cho Ban quản trị (BQT).
+* **Nhận diện & App Icon (`BrandTokens.kt` & `BqtBrandLogo.kt`):**
+  * **Master Logo 2.5D:** `Logo/novatx-logo-25d.svg` (cấu trúc 3 khối khiên–tháp chuyển sắc Trust Blue `#032D75` → `#076AF5` → `#63AAFF`, độ dày nổi 2.5D + bóng đổ mềm + viền vát sáng, đồng nhất 100% với màn hình Splash).
+  * **Android Adaptive Icon:** `res/mipmap-anydpi-v26/ic_launcher.xml` & `ic_launcher_round.xml` (nền gradient `#F8FAFF → #FFFFFF → #E8F1FF`, foreground 2.5D `mipmap-*/ic_launcher_foreground.png` nằm gọn trong vùng an toàn `66/108dp`, kèm Play Store `Logo/android/novatx-playstore-512.png`).
+  * **iOS AppIcon:** `Logo/ios/AppIcon.appiconset/` (đầy đủ kích thước `40px` → `1024px` RGB không kênh alpha + `Contents.json` sẵn sàng kéo vào Xcode).
 * **Đối tượng sử dụng:** Thành viên Ban quản trị (BQT) chung cư (đại diện cư dân, độ tuổi 35–65, làm việc kiêm nhiệm).
 * **Tác vụ cốt lõi:** Giám sát quỹ bảo trì & thu chi, phê duyệt tờ trình/hợp đồng, biểu quyết nghị quyết BQT, theo dõi tiến độ xử lý sự cố từ Ban quản lý (BQL).
 * **Công thức thiết kế:** **70% theo hướng app Jomo** (cấu trúc vận hành rõ ràng, KPI 3 cột, phân loại trạng thái bằng màu sắc, danh sách đóng/mở) + **30% theo hướng app Atoms** (khoảng thở rộng rãi, dễ đọc, điều hướng nổi tinh gọn).

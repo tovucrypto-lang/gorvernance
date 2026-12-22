@@ -6,7 +6,6 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
@@ -17,12 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -42,7 +36,6 @@ import com.buildinggovernance.app.ui.components.AppIcons
 import com.buildinggovernance.app.ui.components.AppToastController
 import com.buildinggovernance.app.ui.components.ErrorBanner
 import com.buildinggovernance.app.ui.components.HomeWallpaperCanvas
-import com.buildinggovernance.app.ui.components.HomeWallpaperPreset
 import com.buildinggovernance.app.ui.components.InfoBanner
 import com.buildinggovernance.app.ui.components.checkBiometricAvailability
 import com.buildinggovernance.app.ui.components.launchBiometricPrompt
@@ -51,6 +44,7 @@ import com.buildinggovernance.app.ui.designsystem.components.BqtCard
 import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
+import com.buildinggovernance.app.ui.designsystem.components.NovatXLogo25D
 import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
@@ -58,60 +52,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private const val BQT_LOGO_VIEWBOX_SIZE = 221f
-private const val BQT_LOGO_MARK_PATH =
-    "M92.2663 119.752L48.9863 76.4628H28.374L81.9601 130.059L92.2663 119.752ZM" +
-        "138.3 76.4628H158.912L121.129 114.255L158.912 152.048H138.3L110.823 124.561L" +
-        "83.3368 152.048H62.7245L100.517 114.255L62.7245 76.4628H83.3368L110.823 103.949L" +
-        "138.3 76.4628ZM193.263 76.4628L139.677 130.059L129.37 119.752L172.65 76.4628H" +
-        "193.263ZM116.311 132.802L126.617 143.109L121.129 148.606L110.823 158.912L" +
-        "95.0198 143.109L105.326 132.802L110.823 138.3L116.311 132.802Z"
-
-/**
- * Vector logo rendered from the brand SVG badge; circle ring and emblem follow [accentColor].
- */
-@Composable
-fun BqtBrandLogo(
-    accentColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    val markPath = remember {
-        PathParser().parsePathString(BQT_LOGO_MARK_PATH).toPath().apply {
-            fillType = PathFillType.EvenOdd
-        }
-    }
-    Canvas(
-        modifier = modifier.aspectRatio(1f),
-    ) {
-        withTransform({
-            scale(
-                scaleX = size.width / BQT_LOGO_VIEWBOX_SIZE,
-                scaleY = size.height / BQT_LOGO_VIEWBOX_SIZE,
-                pivot = Offset.Zero,
-            )
-        }) {
-            drawCircle(
-                color = Color.White,
-                radius = 110.379f,
-                center = Offset(110.379f, 110.379f),
-            )
-            drawCircle(
-                color = accentColor,
-                radius = 100.138f,
-                center = Offset(110.379f, 110.379f),
-                style = Stroke(width = 8f),
-            )
-            drawPath(
-                path = markPath,
-                color = accentColor,
-            )
-        }
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginScreen(viewModel: AppViewModel) {
+    val brand = BqtTheme.brand
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -130,13 +74,6 @@ fun LoginScreen(viewModel: AppViewModel) {
 
     val colors = BqtTheme.colors
     val wallpaper = uiState.homeWallpaper
-    val logoAccentColor = if (
-        wallpaper.isCustomPhoto || wallpaper.resolvedPreset == HomeWallpaperPreset.TRUST_BLUE
-    ) {
-        colors.brand.primary
-    } else {
-        wallpaper.resolvedPreset.previewSwatchColor
-    }
     val greetingPrefix = remember { timeGreeting("Asia/Ho_Chi_Minh") }
     val savedName = biometricCred?.displayName?.trim().orEmpty()
     val greetingTitle = if (savedName.isNotEmpty()) "$greetingPrefix, $savedName" else "$greetingPrefix!"
@@ -163,7 +100,7 @@ fun LoginScreen(viewModel: AppViewModel) {
         val cred = biometricCred ?: return
         launchBiometricPrompt(
             context = context,
-            title = "Đăng nhập Building Governance",
+            title = "Đăng nhập ${brand.appName}",
             subtitle = cred.displayName.ifBlank { cred.email },
             onSuccess = {
                 isSubmitting = true
@@ -416,9 +353,10 @@ fun LoginScreen(viewModel: AppViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
                         modifier = Modifier.padding(bottom = BqtTheme.spacing.space2),
                     ) {
-                        BqtBrandLogo(
-                            accentColor = logoAccentColor,
+                        NovatXLogo25D(
                             modifier = Modifier.size(28.dp),
+                            withGroundShadow = false,
+                            withDropShadow = false,
                         )
                         Surface(
                             color = colors.surface.surface.copy(alpha = 0.88f),
@@ -426,7 +364,7 @@ fun LoginScreen(viewModel: AppViewModel) {
                             border = BorderStroke(1.dp, colors.border.default),
                         ) {
                             Text(
-                                text = "Phiên bản ${BuildConfig.VERSION_NAME}",
+                                text = "${brand.appName} · Phiên bản ${BuildConfig.VERSION_NAME}",
                                 style = BqtTheme.typography.captionNav,
                                 color = colors.text.secondary,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),

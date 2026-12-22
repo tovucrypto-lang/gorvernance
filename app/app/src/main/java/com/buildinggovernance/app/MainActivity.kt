@@ -5,11 +5,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,7 +41,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             BqtDesignSystemTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                BuildingGovernanceRoot(uiState = uiState, viewModel = viewModel)
+                var showSplash by rememberSaveable { mutableStateOf(true) }
+                Box(Modifier.fillMaxSize()) {
+                    BuildingGovernanceRoot(uiState = uiState, viewModel = viewModel)
+                    AnimatedVisibility(
+                        visible = showSplash,
+                        exit = fadeOut(animationSpec = tween(durationMillis = 320)),
+                    ) {
+                        AnimatedSplashScreen(
+                            onFinished = { showSplash = false },
+                        )
+                    }
+                }
             }
         }
     }
@@ -261,6 +278,10 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
         }
         OverlayDestination.AdminMembers -> {
             AdminMembersScreen(uiState, viewModel) { viewModel.closeOverlay() }
+            return
+        }
+        OverlayDestination.AdminTransfer -> {
+            AdminTransferScreen(uiState, viewModel) { viewModel.closeOverlay() }
             return
         }
         OverlayDestination.AdminMemberAdd -> {

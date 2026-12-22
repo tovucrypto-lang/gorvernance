@@ -104,7 +104,7 @@ BADGING="$("$BUILD_TOOLS/aapt2" dump badging "$APK")"
 VERSION_NAME="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$BADGING" | head -n 1)"
 VERSION_CODE="$(sed -n "s/.*versionCode='\([^']*\)'.*/\1/p" <<<"$BADGING" | head -n 1)"
 mkdir -p "$DIST_DIR"
-OUT="$DIST_DIR/BuildingGovernance-v${VERSION_NAME}-prod.apk"
+OUT="$DIST_DIR/NOVAT-X-v${VERSION_NAME}-prod.apk"
 cp "$APK" "$OUT"
 shasum -a 256 "$OUT" | tee "$OUT.sha256" >/dev/null
 ok "Phiên bản: $VERSION_NAME (build $VERSION_CODE)"

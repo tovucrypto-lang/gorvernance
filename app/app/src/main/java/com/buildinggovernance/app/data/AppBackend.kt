@@ -35,6 +35,7 @@ interface AppBackend {
         isSystemAdmin: Boolean? = null,
         apartmentCode: String? = null,
         phone: String? = null,
+        fullName: String? = null,
     )
     fun permissions(accessToken: String, workspaceId: String): List<PermissionRule>
     fun savePermissions(accessToken: String, workspaceId: String, values: List<PermissionRule>)
@@ -47,8 +48,13 @@ interface AppBackend {
         email: String = "",
         phone: String = "",
         apartmentCode: String = "",
+        fullName: String = "",
     ): String
     fun revokeInvitation(accessToken: String, workspaceId: String, invitationId: String)
+    fun adminTransferStatus(accessToken: String, workspaceId: String): AdminTransferRequest?
+    fun requestAdminTransfer(accessToken: String, workspaceId: String, targetUserId: String): AdminTransferRequest
+    fun respondAdminTransfer(accessToken: String, workspaceId: String, requestId: String, accept: Boolean)
+    fun cancelAdminTransfer(accessToken: String, workspaceId: String, requestId: String)
     fun audit(accessToken: String, workspaceId: String, targetType: String? = null): List<AuditEvent>
 
     fun catalogs(accessToken: String, workspaceId: String, kind: String? = null): List<CatalogItem>
@@ -189,6 +195,7 @@ internal object JsonMappers {
                 )
             }
             val role = ws.str("role")
+            val pendingTransferObj = ws.optJSONObject("pendingAdminTransfer")
             WorkspaceInfo(
                 id = ws.str("id"),
                 name = ws.str("name"),
@@ -196,6 +203,7 @@ internal object JsonMappers {
                 role = role,
                 boardPosition = ws.str("boardPosition"),
                 isSystemAdmin = ws.optBoolean("isSystemAdmin", role == "owner"),
+                pendingAdminTransfer = pendingTransferObj?.let(::parseAdminTransfer),
                 permissions = perms,
             )
         }
@@ -204,6 +212,17 @@ internal object JsonMappers {
             workspaces = workspaces,
         )
     }
+
+    fun parseAdminTransfer(o: JSONObject) = AdminTransferRequest(
+        id = o.str("id"),
+        workspaceId = o.str("workspaceId"),
+        fromUserId = o.str("fromUserId"),
+        fromUserName = o.str("fromUserName"),
+        toUserId = o.str("toUserId"),
+        toUserName = o.str("toUserName"),
+        status = o.str("status"),
+        createdAt = o.str("createdAt"),
+    )
 
     fun parseMember(o: JSONObject) = WorkspaceMember(
         userId = o.str("user_id"),
@@ -231,6 +250,7 @@ internal object JsonMappers {
         role = o.str("role"),
         status = o.str("status"),
         expiresAt = o.str("expires_at"),
+        fullName = o.str("full_name").ifBlank { o.str("fullName") },
         email = o.str("email"),
         phone = o.str("phone"),
         apartmentCode = o.str("apartment_code").ifBlank { o.str("apartmentCode") },

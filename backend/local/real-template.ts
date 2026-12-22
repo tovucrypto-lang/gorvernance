@@ -997,6 +997,7 @@ export function buildWorkspaceStateFromTemplate(
     workspace_catalogs: catalogRows,
     attachments: [],
     backup_jobs: [],
+    admin_transfer_requests: [],
   };
 
   const snapshot: WorkspaceSnapshotV2 = {

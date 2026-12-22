@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.buildinggovernance.app.ui.designsystem.tokens.BqtBrandIdentityTokens
 import com.buildinggovernance.app.ui.designsystem.tokens.BqtColorTokens
 import com.buildinggovernance.app.ui.designsystem.tokens.BqtElevationTokens
 import com.buildinggovernance.app.ui.designsystem.tokens.BqtRadiusTokens
@@ -18,6 +19,7 @@ import com.buildinggovernance.app.ui.designsystem.tokens.BqtSpacingTokens
 import com.buildinggovernance.app.ui.designsystem.tokens.BqtStrokeTokens
 import com.buildinggovernance.app.ui.designsystem.tokens.BqtTypographyTokens
 import com.buildinggovernance.app.ui.designsystem.tokens.DarkBqtColors
+import com.buildinggovernance.app.ui.designsystem.tokens.DefaultBqtBrandIdentity
 import com.buildinggovernance.app.ui.designsystem.tokens.DefaultBqtElevation
 import com.buildinggovernance.app.ui.designsystem.tokens.DefaultBqtRadius
 import com.buildinggovernance.app.ui.designsystem.tokens.DefaultBqtSizes
@@ -25,6 +27,7 @@ import com.buildinggovernance.app.ui.designsystem.tokens.DefaultBqtSpacing
 import com.buildinggovernance.app.ui.designsystem.tokens.DefaultBqtStrokes
 import com.buildinggovernance.app.ui.designsystem.tokens.DefaultBqtTypography
 import com.buildinggovernance.app.ui.designsystem.tokens.LightBqtColors
+import com.buildinggovernance.app.ui.designsystem.tokens.LocalBqtBrandIdentity
 
 private val LocalBqtColors = staticCompositionLocalOf { LightBqtColors }
 private val LocalBqtTypography = staticCompositionLocalOf { DefaultBqtTypography }
@@ -69,6 +72,11 @@ object BqtTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalBqtElevation.current
+
+    val brand: BqtBrandIdentityTokens
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalBqtBrandIdentity.current
 }
 
 private fun BqtColorTokens.toMaterialColorScheme() = if (isDark) {
@@ -163,6 +171,7 @@ fun BqtDesignSystemTheme(
         LocalBqtRadius provides radius,
         LocalBqtStrokes provides DefaultBqtStrokes,
         LocalBqtElevation provides DefaultBqtElevation,
+        LocalBqtBrandIdentity provides DefaultBqtBrandIdentity,
     ) {
         MaterialTheme(
             colorScheme = colors.toMaterialColorScheme(),

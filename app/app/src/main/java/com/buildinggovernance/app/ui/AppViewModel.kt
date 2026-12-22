@@ -77,6 +77,7 @@ sealed class OverlayDestination {
     data class QuickCapture(val initialType: String = "task") : OverlayDestination()
     data class Attachments(val entityType: String? = null, val entityId: String? = null, val label: String? = null) : OverlayDestination()
     data object AdminMembers : OverlayDestination()
+    data object AdminTransfer : OverlayDestination()
     data object AdminMemberAdd : OverlayDestination()
     data object AdminPermissionsMatrix : OverlayDestination()
     data object AdminCatalogs : OverlayDestination()
@@ -372,6 +373,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatching { runAuthed { token, api -> api.assignees(token, wsId) } }
                 .onSuccess { list -> _uiState.value = _uiState.value.copy(assignees = list) }
+        }
+    }
+
+    fun refreshPendingTransfer() {
+        val wsId = _uiState.value.workspaceId
+        val currentMe = _uiState.value.me ?: return
+        if (wsId.isBlank()) return
+        viewModelScope.launch {
+            runCatching { runAuthed { token, api -> api.adminTransferStatus(token, wsId) } }
+                .onSuccess { req ->
+                    val latestMe = _uiState.value.me ?: currentMe
+                    val nextWorkspaces = latestMe.workspaces.map { ws ->
+                        if (ws.id == wsId) ws.copy(pendingAdminTransfer = req) else ws
+                    }
+                    _uiState.value = _uiState.value.copy(me = latestMe.copy(workspaces = nextWorkspaces))
+                }
         }
     }
 

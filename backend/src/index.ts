@@ -1,13 +1,12 @@
 import { ApiError, errorResponse, json, readJson } from "./errors";
-import { requireAdmin, requirePermission } from "./authorization";
-import { authenticate, queryPath, supabaseAdminRpc, supabaseRest, supabaseUpdateAuthUser, supabaseVerifyPassword } from "./supabase";
+import { requireAdmin, requireMembership, requirePermission } from "./authorization";
+import { authenticate, queryPath, supabaseAdminRpc, supabaseAdminUpdateUserMetadata, supabaseRest, supabaseUpdateAuthUser, supabaseVerifyPassword } from "./supabase";
 import { handleDomainRoute } from "./domain-api";
 import { handleStorageRoute, runScheduledBackups } from "./storage-api";
 import type { AuthenticatedUser, BoardPosition, Env, PermissionAction, WorkspaceMembership, WorkspaceRole } from "./types";
 
 const modules = new Set(["building", "finance", "tasks", "operations", "inspection", "dashboard", "attachments", "backups"]);
 const actions = new Set<PermissionAction>(["view", "create", "update", "delete", "export"]);
-const boardPositions = new Set<BoardPosition>(["Trưởng ban", "Phó ban", "Thành viên"]);
 const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface RequestContext {
@@ -48,6 +47,30 @@ function validateWorkspaceId(workspaceId: string): void {
   }
 }
 
+interface AdminTransferRow {
+  id: string;
+  workspace_id: string;
+  from_user_id: string;
+  from_user_name: string;
+  to_user_id: string;
+  to_user_name: string;
+  status: string;
+  created_at: string;
+}
+
+function serializeAdminTransfer(row: AdminTransferRow) {
+  return {
+    id: row.id,
+    workspaceId: row.workspace_id,
+    fromUserId: row.from_user_id,
+    fromUserName: row.from_user_name,
+    toUserId: row.to_user_id,
+    toUserName: row.to_user_name,
+    status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
 function defaultBoardPosition(role: WorkspaceRole): BoardPosition {
   if (role === "owner") return "Trưởng ban";
   if (role === "admin") return "Phó ban";
@@ -75,17 +98,54 @@ async function listMyWorkspaces(env: Env, accessToken: string, user: Authenticat
         Array.from(actions).map((action) => ({ module, action, allowed: true })),
       );
     } else {
-      permissions = await supabaseRest<Array<{ module: string; action: string; allowed: boolean }>>(
+      const allRules = await supabaseRest<Array<{ role: string; module: string; action: string; allowed: boolean; updated_at?: string }>>(
         env,
         accessToken,
         queryPath("role_permissions", {
           workspace_id: `eq.${id}`,
-          role: `eq.${role}`,
           order: "module.asc,action.asc",
-        }, "module,action,allowed"),
+        }, "role,module,action,allowed,updated_at"),
       );
+      const isCustomPosition = boardPosition && !["Trưởng ban", "Phó ban", "Thành viên"].includes(boardPosition);
+      const matchingRoles = isCustomPosition
+        ? new Set([boardPosition])
+        : role === "viewer"
+          ? new Set(["viewer"])
+          : new Set(["Thành viên", "editor"]);
+      const byKey = new Map<string, { role: string; module: string; action: string; allowed: boolean; updated_at?: string }>();
+      for (const rp of allRules) {
+        if (!matchingRoles.has(rp.role)) continue;
+        const key = `${rp.module}:${rp.action}`;
+        const prev = byKey.get(key);
+        if (!prev) {
+          byKey.set(key, rp);
+        } else {
+          const prevTs = prev.updated_at ?? "";
+          const nextTs = rp.updated_at ?? "";
+          if (nextTs > prevTs || (nextTs === prevTs && rp.role === boardPosition)) {
+            byKey.set(key, rp);
+          }
+        }
+      }
+      permissions = Array.from(byKey.values()).map(({ module, action, allowed }) => ({ module, action, allowed }));
     }
-    return { ...workspace, id, role, boardPosition, isSystemAdmin, permissions };
+    let pendingAdminTransfer: ReturnType<typeof serializeAdminTransfer> | null = null;
+    try {
+      const pendingRows = await supabaseRest<AdminTransferRow[]>(
+        env,
+        accessToken,
+        queryPath("admin_transfer_requests", {
+          workspace_id: `eq.${id}`,
+          status: "eq.pending",
+          order: "created_at.desc",
+          limit: "1",
+        }, "id,workspace_id,from_user_id,from_user_name,to_user_id,to_user_name,status,created_at"),
+      );
+      if (pendingRows[0]) pendingAdminTransfer = serializeAdminTransfer(pendingRows[0]);
+    } catch {
+      pendingAdminTransfer = null;
+    }
+    return { ...workspace, id, role, boardPosition, isSystemAdmin, pendingAdminTransfer, permissions };
   }));
 }
 
@@ -179,26 +239,41 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
     const auth = await context(request, env);
     const admin = await requireAdmin(env, auth.accessToken, auth.user, memberItem[1]);
     const body = await readJson<{
-      role?: WorkspaceRole;
-      status?: "active" | "suspended";
-      boardPosition?: BoardPosition;
+      role?: string;
+      status?: string;
+      boardPosition?: string;
       isSystemAdmin?: boolean;
+      apartmentCode?: string;
+      phone?: string;
+      fullName?: string;
     }>(request);
-    const hasUpdate = Boolean(body?.role || body?.status || body?.boardPosition || body?.isSystemAdmin !== undefined);
-    if (!body || typeof body !== "object" || !hasUpdate ||
-        (body.status !== undefined && !["active", "suspended"].includes(body.status)) ||
-        (body.boardPosition !== undefined && !boardPositions.has(body.boardPosition)) ||
-        (body.isSystemAdmin !== undefined && typeof body.isSystemAdmin !== "boolean")) {
+    const hasUpdate = Boolean(
+      body?.role ||
+      body?.status ||
+      body?.boardPosition !== undefined ||
+      body?.isSystemAdmin !== undefined ||
+      body?.apartmentCode !== undefined ||
+      body?.phone !== undefined ||
+      body?.fullName !== undefined,
+    );
+    const trimmedBoardPos = body?.boardPosition?.trim();
+    const trimmedFullName = body?.fullName?.trim();
+    if (
+      !body ||
+      typeof body !== "object" ||
+      !hasUpdate ||
+      (body.role !== undefined && !["admin", "editor", "viewer"].includes(body.role)) ||
+      (body.status !== undefined && !["active", "suspended"].includes(body.status)) ||
+      (body.boardPosition !== undefined && (!trimmedBoardPos || trimmedBoardPos.length > 60)) ||
+      (body.apartmentCode !== undefined && (typeof body.apartmentCode !== "string" || body.apartmentCode.trim().length > 40)) ||
+      (body.phone !== undefined && (typeof body.phone !== "string" || body.phone.trim().length > 40)) ||
+      (body.fullName !== undefined && (typeof body.fullName !== "string" || !trimmedFullName || trimmedFullName.length > 120)) ||
+      (body.isSystemAdmin !== undefined && typeof body.isSystemAdmin !== "boolean")
+    ) {
       throw new ApiError(400, "invalid_body", "Dữ liệu cập nhật thành viên hoặc chức danh không hợp lệ.");
-    }
-    if (body.role && body.role !== "editor" && body.role !== "viewer" && !(body.role === "admin" && admin.role === "owner")) {
-      throw new ApiError(403, "role_escalation_denied", "Admin chỉ có thể gán Editor/Viewer; chỉ Owner mới được gán Admin.");
     }
     if (body.isSystemAdmin === false) {
       throw new ApiError(422, "admin_required_one", "Admin là vai trò kiêm nhiệm chỉ dành cho 1 tài khoản. Hãy chọn tài khoản khác để chuyển quyền Admin.");
-    }
-    if ((body.boardPosition !== undefined || body.isSystemAdmin !== undefined) && admin.role !== "owner" && !admin.is_system_admin) {
-      throw new ApiError(403, "system_admin_only", "Chỉ tài khoản Admin hệ thống mới được thay đổi chức danh BQT hoặc chuyển quyền Admin.");
     }
     const current = await supabaseRest<WorkspaceMembership[]>(
       env,
@@ -217,7 +292,8 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
     const patchFields: Record<string, unknown> = {};
     if (body.role) patchFields.role = body.role;
     if (body.status) patchFields.status = body.status;
-    if (body.boardPosition) patchFields.board_position = body.boardPosition;
+    if (trimmedBoardPos) patchFields.board_position = trimmedBoardPos;
+    if (body.apartmentCode !== undefined) patchFields.apartment_code = body.apartmentCode.trim();
     if (Object.keys(patchFields).length > 0) {
       await supabaseRest(env, auth.accessToken, queryPath("workspace_members", {
         workspace_id: `eq.${memberItem[1]}`,
@@ -228,7 +304,17 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
         body: JSON.stringify(patchFields),
       });
     }
-    if (body.isSystemAdmin === true) {
+    if (body.phone !== undefined || trimmedFullName !== undefined) {
+      const metaPatch: { phone?: string; full_name?: string } = {};
+      if (body.phone !== undefined) metaPatch.phone = body.phone.trim();
+      if (trimmedFullName !== undefined) metaPatch.full_name = trimmedFullName;
+      if (env.SUPABASE_SERVICE_ROLE_KEY) {
+        await supabaseAdminUpdateUserMetadata(env, memberItem[2], metaPatch);
+      } else if (memberItem[2] === auth.user.id) {
+        await supabaseUpdateAuthUser(env, auth.accessToken, { data: metaPatch });
+      }
+    }
+    if (body.isSystemAdmin === true && admin) {
       await supabaseAdminRpc(env, "transfer_system_admin", {
         p_workspace_id: memberItem[1],
         p_target_user_id: memberItem[2],
@@ -261,10 +347,12 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
       throw new ApiError(400, "invalid_permissions", "Cần gửi từ 1 đến 200 quy tắc quyền.");
     }
     for (const permission of body.permissions) {
-      if (!["editor", "viewer"].includes(permission.role) || !modules.has(permission.module) ||
+      const roleName = typeof permission.role === "string" ? permission.role.trim() : "";
+      if (!roleName || roleName.length > 60 || !modules.has(permission.module) ||
           !actions.has(permission.action as PermissionAction) || typeof permission.allowed !== "boolean") {
         throw new ApiError(400, "invalid_permissions", "Quy tắc quyền chứa vai trò, module hoặc thao tác không hợp lệ.");
       }
+      permission.role = roleName;
     }
     const rows = body.permissions.map((permission) => ({
       workspace_id: permissionsPath[1],
@@ -293,20 +381,34 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
       queryPath("invitations", {
         workspace_id: `eq.${invitePath[1]}`,
         order: "created_at.desc",
-      }, "id,role,status,invited_by,created_at,expires_at,accepted_by,accepted_at,revoked_at"),
+      }, "id,role,status,full_name,email,phone,apartment_code,invited_by,created_at,expires_at,accepted_by,accepted_at,revoked_at"),
     );
     return json({ invitations });
   }
   if (invitePath && method === "POST") {
     validateWorkspaceId(invitePath[1]);
     const auth = await context(request, env);
-    const admin = await requireAdmin(env, auth.accessToken, auth.user, invitePath[1]);
-    const body = await readJson<{ role?: string; expiresInDays?: number }>(request);
+    await requireAdmin(env, auth.accessToken, auth.user, invitePath[1]);
+    const body = await readJson<{
+      role?: string;
+      expiresInDays?: number;
+      fullName?: string;
+      email?: string;
+      phone?: string;
+      apartmentCode?: string;
+    }>(request);
     if (!body || typeof body !== "object") throw new ApiError(400, "invalid_body", "Nội dung lời mời không hợp lệ.");
-    const role = body?.role;
-    if (role !== "editor" && role !== "viewer" && !(role === "admin" && admin.role === "owner")) {
-      throw new ApiError(403, "role_escalation_denied", "Admin chỉ có thể mời Editor/Viewer; chỉ Owner mới được mời Admin.");
+    const role = typeof body.role === "string" ? body.role.trim() : "";
+    if (!role || role.length > 60) {
+      throw new ApiError(400, "invalid_role", "Nhóm quyền lời mời không hợp lệ.");
     }
+    if (role.toLowerCase() === "owner") {
+      throw new ApiError(403, "owner_protected", "Không thể mời trực tiếp vai trò Owner.");
+    }
+    const cleanFullName = typeof body.fullName === "string" ? body.fullName.trim().slice(0, 120) : "";
+    const cleanEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const cleanPhone = typeof body.phone === "string" ? body.phone.trim() : "";
+    const cleanApartmentCode = typeof body.apartmentCode === "string" ? body.apartmentCode.trim() : "";
     const rawToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), (value) => value.toString(16).padStart(2, "0")).join("");
     const tokenHash = await sha256Hex(rawToken);
     const requestedExpiry = body.expiresInDays ?? 7;
@@ -321,11 +423,15 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
         token_hash: tokenHash,
         role,
         status: "pending",
+        full_name: cleanFullName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        apartment_code: cleanApartmentCode,
         invited_by: auth.user.id,
         expires_at: expiresAt,
       }),
     });
-    return json({ token: rawToken, role, expiresAt }, 201);
+    return json({ token: rawToken, role, expiresAt, fullName: cleanFullName, email: cleanEmail, phone: cleanPhone, apartmentCode: cleanApartmentCode }, 201);
   }
 
   const inviteItem = path.match(/^\/v1\/workspaces\/([^/]+)\/invitations\/([^/]+)$/);
@@ -348,6 +454,83 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
     });
     if (updated.length === 0) throw new ApiError(404, "invitation_not_found", "Không tìm thấy lời mời đang chờ để thu hồi.");
     return json({ revoked: true });
+  }
+
+  const transferPath = path.match(/^\/v1\/workspaces\/([^/]+)\/admin-transfer$/);
+  if (transferPath && method === "GET") {
+    validateWorkspaceId(transferPath[1]);
+    const auth = await context(request, env);
+    await requireMembership(env, auth.accessToken, auth.user, transferPath[1]);
+    const rows = await supabaseRest<AdminTransferRow[]>(
+      env,
+      auth.accessToken,
+      queryPath("admin_transfer_requests", {
+        workspace_id: `eq.${transferPath[1]}`,
+        status: "eq.pending",
+        order: "created_at.desc",
+        limit: "1",
+      }, "id,workspace_id,from_user_id,from_user_name,to_user_id,to_user_name,status,created_at"),
+    );
+    return json({ pending: rows[0] ? serializeAdminTransfer(rows[0]) : null });
+  }
+  if (transferPath && method === "POST") {
+    validateWorkspaceId(transferPath[1]);
+    const auth = await context(request, env);
+    await requireAdmin(env, auth.accessToken, auth.user, transferPath[1]);
+    const body = await readJson<{ targetUserId?: string }>(request);
+    const targetUserId = typeof body?.targetUserId === "string" ? body.targetUserId.trim() : "";
+    if (!uuidRegex.test(targetUserId)) {
+      throw new ApiError(400, "invalid_target_user", "Vui lòng chọn thành viên nhận chuyển quyền hợp lệ.");
+    }
+    if (targetUserId === auth.user.id) {
+      throw new ApiError(422, "self_transfer_not_allowed", "Không thể chuyển giao quyền Admin cho chính tài khoản hiện tại.");
+    }
+    const created = await supabaseAdminRpc<ReturnType<typeof serializeAdminTransfer>>(
+      env,
+      "request_admin_transfer",
+      {
+        p_workspace_id: transferPath[1],
+        p_actor_id: auth.user.id,
+        p_target_user_id: targetUserId,
+      },
+    );
+    return json({ request: created }, 201);
+  }
+
+  const transferAction = path.match(/^\/v1\/workspaces\/([^/]+)\/admin-transfer\/([^/]+)(?:\/(accept|reject))?$/);
+  if (transferAction) {
+    validateWorkspaceId(transferAction[1]);
+    validateWorkspaceId(transferAction[2]);
+    const auth = await context(request, env);
+    await requireMembership(env, auth.accessToken, auth.user, transferAction[1]);
+    const actionName = transferAction[3];
+    if (method === "POST" && actionName === "accept") {
+      await supabaseAdminRpc(env, "respond_admin_transfer", {
+        p_workspace_id: transferAction[1],
+        p_request_id: transferAction[2],
+        p_actor_id: auth.user.id,
+        p_decision: "accepted",
+      });
+      return json({ accepted: true });
+    }
+    if (method === "POST" && actionName === "reject") {
+      await supabaseAdminRpc(env, "respond_admin_transfer", {
+        p_workspace_id: transferAction[1],
+        p_request_id: transferAction[2],
+        p_actor_id: auth.user.id,
+        p_decision: "rejected",
+      });
+      return json({ rejected: true });
+    }
+    if (method === "DELETE" && !actionName) {
+      await supabaseAdminRpc(env, "respond_admin_transfer", {
+        p_workspace_id: transferAction[1],
+        p_request_id: transferAction[2],
+        p_actor_id: auth.user.id,
+        p_decision: "cancelled",
+      });
+      return json({ cancelled: true });
+    }
   }
 
   // Match all nested workspace routes including 4-segment storage & inspection routes.

@@ -54,6 +54,7 @@ export interface LocalDbState {
   workspace_catalogs: Array<Record<string, unknown>>;
   attachments: Array<Record<string, unknown>>;
   backup_jobs: Array<Record<string, unknown>>;
+  admin_transfer_requests: Array<Record<string, unknown>>;
 }
 
 type TableName = Exclude<keyof LocalDbState, "auth_users" | "sessions">;
@@ -173,6 +174,7 @@ function emptyDb(): LocalDbState {
     workspace_catalogs: [],
     attachments: [],
     backup_jobs: [],
+    admin_transfer_requests: [],
   };
 }
 
@@ -329,10 +331,14 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
   }
 
   function seedWorkspaceDefaults(workspaceId: string, actorId: string, workspaceName: string) {
-    for (const role of ["editor", "viewer"] as const) {
+    for (const role of ["Trưởng ban", "Phó ban", "Thành viên", "editor", "viewer"] as const) {
       for (const mod of allModules) {
         for (const act of allActions) {
-          const allowed = role === "viewer" ? act === "view" : act === "view" || act === "create" || act === "update";
+          const allowed = (role === "Trưởng ban" || role === "Phó ban")
+            ? true
+            : role === "viewer"
+              ? act === "view"
+              : act === "view" || act === "create" || act === "update";
           db.role_permissions.push({
             workspace_id: workspaceId,
             role,
@@ -1041,10 +1047,21 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     const member = isWorkspaceMember(wsId, userId);
     if (!member) return false;
     if (member.role === "owner" || member.role === "admin" || Boolean(member.is_system_admin)) return true;
-    const rule = db.role_permissions.find(
-      (rp) => rp.workspace_id === wsId && rp.role === member.role && rp.module === mod && rp.action === act,
-    );
-    return Boolean(rule?.allowed);
+    const pos = typeof member.board_position === "string" ? member.board_position.trim() : "";
+    const isCustom = Boolean(pos && !["Trưởng ban", "Phó ban", "Thành viên"].includes(pos));
+    const candidates = isCustom
+      ? [pos]
+      : member.role === "viewer"
+        ? ["viewer"]
+        : ["Thành viên", "editor"];
+    const matching = db.role_permissions
+      .filter((rp) => rp.workspace_id === wsId && candidates.includes(String(rp.role)) && rp.module === mod && rp.action === act)
+      .sort((a, b) => {
+        const tsDiff = String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? ""));
+        if (tsDiff !== 0) return tsDiff;
+        return Number(b.role === pos) - Number(a.role === pos);
+      });
+    return Boolean(matching[0]?.allowed);
   }
 
   function isAdmin(wsId: string, userId: string): boolean {
@@ -1111,6 +1128,9 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     if (table === "workspace_members") return row.user_id === userId || Boolean(isWorkspaceMember(String(row.workspace_id), userId));
     if (table === "role_permissions") return Boolean(isWorkspaceMember(String(row.workspace_id), userId));
     if (table === "invitations" || table === "audit_events") return isAdmin(String(row.workspace_id), userId);
+    if (table === "admin_transfer_requests") {
+      return row.from_user_id === userId || row.to_user_id === userId || isAdmin(String(row.workspace_id), userId);
+    }
     if (table === "backup_jobs") return false;
     if (table === "workspace_catalogs") return row.deleted_at == null && Boolean(isWorkspaceMember(String(row.workspace_id), userId));
     if (table === "quick_capture_drafts") {
@@ -1333,7 +1353,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
   function handleSnapshotRpc(wsId: string, actorId: string) {
     const member = isWorkspaceMember(wsId, actorId);
-    if (!member || (member.role !== "owner" && member.role !== "admin")) {
+    if (!member || (member.role !== "owner" && member.role !== "admin" && !Boolean(member.is_system_admin))) {
       throw { status: 400, message: "Owner/Admin membership required" };
     }
     const ws = db.workspaces.find((w) => w.id === wsId);
@@ -1359,7 +1379,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
   function handleRestoreRpc(wsId: string, actorId: string, snapshot: Record<string, unknown>) {
     const member = isWorkspaceMember(wsId, actorId);
-    if (!member || (member.role !== "owner" && member.role !== "admin")) {
+    if (!member || (member.role !== "owner" && member.role !== "admin" && !Boolean(member.is_system_admin))) {
       throw { status: 400, message: "Owner/Admin membership required" };
     }
     const ver = Number(snapshot.schemaVersion ?? 0);
@@ -1517,6 +1537,32 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       }
     }
 
+    const adminUserMatch = p.match(/^\/auth\/v1\/admin\/users\/([^/]+)$/);
+    if (adminUserMatch) {
+      try {
+        const auth = resolveSession(request.headers.get("authorization"));
+        if (!auth.isServiceRole) return jsonRes({ msg: "Service role required" }, 403);
+        const target = db.auth_users.find((u) => u.id === decodeURIComponent(adminUserMatch[1]));
+        if (!target) return jsonRes({ msg: "User not found" }, 404);
+        if (request.method === "GET") {
+          return jsonRes(serializeAuthUser(target));
+        }
+        if (request.method === "PUT") {
+          const body = await request.json() as { user_metadata?: Record<string, unknown> };
+          if (body?.user_metadata && typeof body.user_metadata.phone === "string") {
+            target.phone = body.user_metadata.phone.trim();
+          }
+          if (body?.user_metadata && typeof body.user_metadata.full_name === "string" && body.user_metadata.full_name.trim()) {
+            target.display_name = body.user_metadata.full_name.trim();
+          }
+          persist();
+          return jsonRes(serializeAuthUser(target));
+        }
+      } catch {
+        return jsonRes({ msg: "Unauthorized" }, 401);
+      }
+    }
+
     return jsonRes({ error: "not_found" }, 404);
   }
 
@@ -1557,17 +1603,43 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           );
           if (!invite) return jsonRes({ message: "Invitation invalid" }, 409);
           if (db.workspace_members.some((m) => m.user_id === userId)) return jsonRes({ message: "Already in workspace" }, 409);
+          const rawInviteRole = String(invite.role ?? "Thành viên").trim() || "Thành viên";
+          const lowerInviteRole = rawInviteRole.toLowerCase();
+          let mappedRole = "editor";
+          let resolvedPos = rawInviteRole;
+          if (["admin", "owner", "trưởng ban", "phó ban"].includes(lowerInviteRole)) {
+            mappedRole = "admin";
+            if (lowerInviteRole === "admin") resolvedPos = "Phó ban";
+            if (lowerInviteRole === "owner") resolvedPos = "Trưởng ban";
+          } else if (lowerInviteRole === "viewer") {
+            mappedRole = "viewer";
+            resolvedPos = "Thành viên";
+          } else if (lowerInviteRole === "editor") {
+            resolvedPos = "Thành viên";
+          }
           db.workspace_members.push({
             workspace_id: invite.workspace_id,
             user_id: userId,
-            role: invite.role,
-            board_position: invite.role === "admin" ? "Phó ban" : "Thành viên",
+            role: mappedRole,
+            board_position: resolvedPos,
             is_system_admin: false,
             status: "active",
             invited_by: invite.invited_by,
+            apartment_code: String(invite.apartment_code ?? ""),
             joined_at: nowIso(),
             updated_at: nowIso(),
           });
+          const invitedFullName = String(invite.full_name ?? "").trim();
+          const invitedPhone = String(invite.phone ?? "").trim();
+          const targetAuth = db.auth_users.find((u) => u.id === userId);
+          if (targetAuth) {
+            if (!targetAuth.display_name && invitedFullName) {
+              targetAuth.display_name = invitedFullName;
+            }
+            if (!targetAuth.phone && invitedPhone) {
+              targetAuth.phone = invitedPhone;
+            }
+          }
           invite.status = "accepted";
           invite.accepted_by = userId;
           invite.accepted_at = nowIso();
@@ -1581,7 +1653,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
             created_at: nowIso(),
           });
           persist();
-          return jsonRes({ workspace_id: invite.workspace_id, role: invite.role });
+          return jsonRes({ workspace_id: invite.workspace_id, role: mappedRole, board_position: resolvedPos });
         }
         if (fn === "finance_summary") {
           const wsId = String(body.p_workspace_id);
@@ -1619,6 +1691,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
                 status: m.status,
                 joined_at: m.joined_at,
                 invited_by: m.invited_by,
+                apartment_code: String(m.apartment_code ?? ""),
               };
             });
           return jsonRes(rows);
@@ -1637,6 +1710,149 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           }
           persist();
           return jsonRes(null);
+        }
+        if (fn === "request_admin_transfer") {
+          if (!auth.isServiceRole) return jsonRes({ message: "Service role required" }, 403);
+          const wsId = String(body.p_workspace_id);
+          const actorId = String(body.p_actor_id);
+          const targetUserId = String(body.p_target_user_id);
+          if (actorId === targetUserId) return jsonRes({ message: "Cannot transfer to self" }, 400);
+          const actorMember = db.workspace_members.find(
+            (m) => m.workspace_id === wsId && m.user_id === actorId && m.status === "active" &&
+              (m.role === "owner" || m.role === "admin" || Boolean(m.is_system_admin)),
+          );
+          const targetMember = db.workspace_members.find(
+            (m) => m.workspace_id === wsId && m.user_id === targetUserId && m.status === "active",
+          );
+          if (!actorMember || !targetMember) return jsonRes({ message: "Invalid actor or target" }, 400);
+          db.admin_transfer_requests ??= [];
+          for (const reqRow of db.admin_transfer_requests) {
+            if (reqRow.workspace_id === wsId && reqRow.status === "pending") {
+              reqRow.status = "cancelled";
+              reqRow.responded_at = nowIso();
+            }
+          }
+          const fromUser = db.auth_users.find((u) => u.id === actorId);
+          const toUser = db.auth_users.find((u) => u.id === targetUserId);
+          const fromName = String(fromUser?.display_name || fromUser?.email?.split("@")[0] || "Admin");
+          const toName = String(toUser?.display_name || toUser?.email?.split("@")[0] || "Thành viên");
+          const createdRow: Record<string, unknown> = {
+            id: crypto.randomUUID(),
+            workspace_id: wsId,
+            from_user_id: actorId,
+            from_user_name: fromName,
+            to_user_id: targetUserId,
+            to_user_name: toName,
+            status: "pending",
+            created_at: nowIso(),
+            responded_at: null,
+          };
+          db.admin_transfer_requests.unshift(createdRow);
+          db.audit_events.push({
+            id: crypto.randomUUID(),
+            workspace_id: wsId,
+            actor_id: actorId,
+            event_type: "admin_transfer.requested",
+            target_type: "admin_transfer_requests",
+            target_id: createdRow.id,
+            created_at: nowIso(),
+          });
+          persist();
+          return jsonRes({
+            id: createdRow.id,
+            workspaceId: createdRow.workspace_id,
+            fromUserId: createdRow.from_user_id,
+            fromUserName: createdRow.from_user_name,
+            toUserId: createdRow.to_user_id,
+            toUserName: createdRow.to_user_name,
+            status: createdRow.status,
+            createdAt: createdRow.created_at,
+          });
+        }
+        if (fn === "respond_admin_transfer") {
+          if (!auth.isServiceRole) return jsonRes({ message: "Service role required" }, 403);
+          const wsId = String(body.p_workspace_id);
+          const requestId = String(body.p_request_id);
+          const actorId = String(body.p_actor_id);
+          const decision = String(body.p_decision);
+          db.admin_transfer_requests ??= [];
+          const reqRow = db.admin_transfer_requests.find(
+            (r) => r.id === requestId && r.workspace_id === wsId && r.status === "pending",
+          );
+          if (!reqRow) return jsonRes({ message: "Pending transfer request not found" }, 409);
+          if (decision === "cancelled") {
+            if (actorId !== reqRow.from_user_id && !isAdmin(wsId, actorId)) {
+              return jsonRes({ message: "Forbidden" }, 403);
+            }
+            reqRow.status = "cancelled";
+            reqRow.responded_at = nowIso();
+            db.audit_events.push({
+              id: crypto.randomUUID(),
+              workspace_id: wsId,
+              actor_id: actorId,
+              event_type: "admin_transfer.cancelled",
+              target_type: "admin_transfer_requests",
+              target_id: reqRow.id,
+              created_at: nowIso(),
+            });
+            persist();
+            return jsonRes({ status: "cancelled", id: reqRow.id });
+          }
+          if (actorId !== reqRow.to_user_id) {
+            return jsonRes({ message: "Only recipient can accept or reject" }, 409);
+          }
+          if (decision === "rejected") {
+            reqRow.status = "rejected";
+            reqRow.responded_at = nowIso();
+            db.audit_events.push({
+              id: crypto.randomUUID(),
+              workspace_id: wsId,
+              actor_id: actorId,
+              event_type: "admin_transfer.rejected",
+              target_type: "admin_transfer_requests",
+              target_id: reqRow.id,
+              created_at: nowIso(),
+            });
+            persist();
+            return jsonRes({ status: "rejected", id: reqRow.id });
+          }
+          if (decision !== "accepted") return jsonRes({ message: "Invalid decision" }, 400);
+          const recipient = db.workspace_members.find(
+            (m) => m.workspace_id === wsId && m.user_id === reqRow.to_user_id && m.status === "active",
+          );
+          if (!recipient) return jsonRes({ message: "Recipient not active" }, 409);
+          for (const m of db.workspace_members) {
+            if (m.workspace_id !== wsId) continue;
+            if (m.user_id !== reqRow.to_user_id) {
+              m.is_system_admin = false;
+              if (m.user_id === reqRow.from_user_id || m.role === "owner") {
+                m.role = "editor";
+              }
+              if (m.user_id === reqRow.from_user_id && (m.board_position === "Trưởng ban" || m.board_position === "Phó ban")) {
+                m.board_position = "Thành viên";
+              }
+              m.updated_at = nowIso();
+            }
+          }
+          recipient.role = "owner";
+          recipient.is_system_admin = true;
+          if (!String(recipient.board_position ?? "").trim() || recipient.board_position === "Thành viên") {
+            recipient.board_position = "Trưởng ban";
+          }
+          recipient.updated_at = nowIso();
+          reqRow.status = "accepted";
+          reqRow.responded_at = nowIso();
+          db.audit_events.push({
+            id: crypto.randomUUID(),
+            workspace_id: wsId,
+            actor_id: actorId,
+            event_type: "admin_transfer.accepted",
+            target_type: "admin_transfer_requests",
+            target_id: reqRow.id,
+            created_at: nowIso(),
+          });
+          persist();
+          return jsonRes({ status: "accepted", id: reqRow.id });
         }
         if (fn === "list_workspace_audit") {
           const wsId = String(body.p_workspace_id);
@@ -1741,8 +1957,9 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           if (!actorId) return jsonRes({ message: "Unauthorized" }, 401);
           if (table === "invitations") {
             if (!isAdmin(wsId, actorId)) return jsonRes({ message: "Forbidden" }, 403);
-            const actorMember = isWorkspaceMember(wsId, actorId);
-            if (item.role === "admin" && actorMember?.role !== "owner") return jsonRes({ message: "Only owner invites admin" }, 403);
+            if (String(item.role ?? "").trim().toLowerCase() === "owner") {
+              return jsonRes({ message: "Cannot invite owner directly" }, 403);
+            }
           } else if (table === "workspace_catalogs") {
             if (!isAdmin(wsId, actorId)) return jsonRes({ message: "Forbidden" }, 403);
           } else if (table === "quick_capture_drafts") {
@@ -1757,8 +1974,8 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
 
         // Business constraints & triggers
         if (table === "towers") {
-          const codeLower = String(item.code ?? "").toLowerCase();
-          if (db.towers.some((t) => t.workspace_id === wsId && String(t.code).toLowerCase() === codeLower)) {
+          const codeLower = String(item.code ?? "").trim().toLowerCase();
+          if (db.towers.some((t) => t.workspace_id === wsId && t.deleted_at == null && String(t.code).trim().toLowerCase() === codeLower)) {
             return jsonRes({ message: "Duplicate tower code" }, 409);
           }
         }
@@ -1996,14 +2213,6 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
             if (row.role === "owner" && (patch.role !== undefined || patch.status !== undefined)) {
               return jsonRes({ message: "Owner protected" }, 403);
             }
-            const actorMember = isWorkspaceMember(wsId, actorId);
-            if ((row.role === "admin" || patch.role === "admin") && actorMember?.role !== "owner") {
-              return jsonRes({ message: "Only owner changes admin" }, 403);
-            }
-            if ((patch.board_position !== undefined || patch.is_system_admin !== undefined) &&
-                actorMember?.role !== "owner" && !actorMember?.is_system_admin) {
-              return jsonRes({ message: "Only system admin updates BQT role" }, 403);
-            }
           } else if (table === "invitations") {
             if (!isAdmin(wsId, actorId)) return jsonRes({ message: "Forbidden" }, 403);
           } else if (table === "workspace_catalogs") {
@@ -2016,7 +2225,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
           } else {
             if (table === "building_profile") {
               const actorMember = isWorkspaceMember(wsId, actorId);
-              if (!actorMember?.is_system_admin && actorMember?.role !== "owner") {
+              if (!actorMember?.is_system_admin && actorMember?.role !== "owner" && actorMember?.role !== "admin") {
                 return jsonRes({ message: "Admin required for building profile" }, 403);
               }
             }
@@ -2157,14 +2366,22 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
               }
             }
           }
-          if (targetPerFloor > 0 && (patch.apartment_floors !== undefined || patch.apartments_per_floor !== undefined)) {
+          if (targetAptFloors === 0 || targetPerFloor === 0) {
+            for (const apt of db.apartments) {
+              if (apt.workspace_id === wsId && apt.tower_id === row.id && apt.deleted_at == null) {
+                apt.deleted_at = ts; apt.deleted_by = actorId;
+              }
+            }
+          }
+          if (targetPerFloor > 0 && targetAptFloors > 0 && (patch.apartment_floors !== undefined || patch.apartments_per_floor !== undefined)) {
             const activeStacks = db.apartment_stacks
               .filter((s) => s.workspace_id === wsId && s.tower_id === row.id && s.deleted_at == null && Number(s.stack_number) <= targetPerFloor)
               .sort((a, b) => Number(a.stack_number) - Number(b.stack_number));
             for (const fl of activeFloors) {
               for (const st of activeStacks) {
                 const sNo = Number(st.stack_number);
-                if (!db.apartments.some((a) => a.workspace_id === wsId && a.tower_id === row.id && a.floor_id === fl.id && Number(a.apartment_number) === sNo && a.deleted_at == null)) {
+                const existingApt = db.apartments.find((a) => a.workspace_id === wsId && a.tower_id === row.id && a.floor_id === fl.id && Number(a.apartment_number) === sNo);
+                if (!existingApt) {
                   db.apartments.push({
                     id: crypto.randomUUID(), workspace_id: wsId, tower_id: row.id, floor_id: fl.id, stack_id: st.id,
                     apartment_number: sNo, apartment_code: formatApartmentCode(Number(fl.floor_number), sNo, String(row.code)),
@@ -2173,6 +2390,12 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
                     tenant_name: null, tenant_phone: null, tenant_email: null, handover_date: null, notes: null,
                     created_by: actorId, updated_by: actorId, created_at: ts, updated_at: ts, deleted_at: null, deleted_by: null,
                   });
+                } else if (existingApt.deleted_at != null) {
+                  existingApt.deleted_at = null;
+                  existingApt.deleted_by = null;
+                  existingApt.stack_id = st.id;
+                  existingApt.apartment_code = formatApartmentCode(Number(fl.floor_number), sNo, String(row.code));
+                  existingApt.updated_at = ts;
                 }
               }
             }
@@ -2216,7 +2439,11 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
         updatedRows.push(structuredClone(row));
       }
       persist();
-      return prefer.includes("return=representation") ? jsonRes(updatedRows) : new Response(null, { status: 204 });
+      if (prefer.includes("return=representation")) return jsonRes(updatedRows);
+      const resHeaders = prefer.includes("count=exact")
+        ? { "content-range": `*/${updatedRows.length}` }
+        : undefined;
+      return new Response(null, { status: 204, headers: resHeaders });
     }
 
     if (method === "DELETE") {

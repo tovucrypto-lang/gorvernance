@@ -1,6 +1,6 @@
-# Building Governance (BQT) Design System
+# NOVAT-X Design System
 
-Tài liệu đặc tả và triển khai Design System cho ứng dụng Quản trị Chung cư (Ban quản trị), xây dựng dựa trên spec gốc `design_system_style_base_app_qu_n_tr_chung_c_bqt.md` theo 4 tầng: **Design Tokens → Style → Component Library → Pattern Library**.
+Tài liệu đặc tả và triển khai Design System cho sản phẩm **NOVAT-X** (ứng dụng Quản trị Chung cư dành cho Ban quản trị), xây dựng dựa trên spec gốc `design_system_style_base_app_qu_n_tr_chung_c_bqt.md` theo 4 tầng: **Brand & Design Tokens → Style → Component Library → Pattern Library**.
 
 ---
 
@@ -28,15 +28,17 @@ Tài liệu đặc tả và triển khai Design System cho ứng dụng Quản t
 ```text
 app/app/src/main/java/com/buildinggovernance/app/ui/designsystem/
 ├── tokens/
+│   ├── BrandTokens.kt        # Tên sản phẩm NOVAT-X, tagline, tỷ lệ safe-zone App Icon
 │   ├── ColorTokens.kt        # Brand, Action, Surface, Border, Text, 5 Statuses, Chart, DarkBqtColors
 │   ├── TypographyTokens.kt   # 11 role chữ (displayKpi -> captionNav) + .tabular()
 │   └── DimensionTokens.kt    # Spacing (4..32dp), Sizes (44/48/64dp), Radius, Strokes, Elevation
 ├── style/
-│   ├── BqtTheme.kt           # CompositionLocal BqtTheme + BqtDesignSystemTheme (Material 3 bridge)
+│   ├── BqtTheme.kt           # CompositionLocal BqtTheme (bao gồm BqtTheme.brand) + BqtDesignSystemTheme
 │   └── BqtModifiers.kt       # bqtDashedBorder(), bqtMinTouchTarget()
 ├── icons/
 │   └── BqtIcons.kt           # 42 icon phong cách Basil/Iconicool 24dp (Line 1.5dp & Solid) + BqtIcon()
 ├── components/
+│   ├── BqtBrandLogo.kt       # NovatXLogo25D (Splash 2.5D) & NovatXAppIconBadge + path tokens
 │   ├── BqtButtons.kt         # BqtButton (Primary #076AF5 full-pill, Secondary stroke #076AF5, Tonal, Destructive), BqtSmallActionButton
 │   ├── BqtBadges.kt          # BqtTone, BqtStatusPill, BqtFilterChip, BqtSegmentedControl
 │   ├── BqtCards.kt           # BqtCard (12dp), BqtSubtleBox (12dp), BqtKeyValueRow, BqtDivider, BqtDashedZone + BqtUploadZoneIllustration (Architectural Soft 3D-Lite 88dp)

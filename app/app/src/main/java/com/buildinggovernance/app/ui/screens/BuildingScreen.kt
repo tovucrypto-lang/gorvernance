@@ -1272,15 +1272,15 @@ private fun TowerGeneralEditBottomSheet(
                     loading = saving,
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        val srvFloors = serviceFloors.toIntOrNull() ?: 0
-                        val aptFloors = apartmentFloors.toIntOrNull() ?: 0
+                        val srvFloors = (serviceFloors.toIntOrNull() ?: 0).coerceIn(0, 99)
+                        val aptFloors = (apartmentFloors.toIntOrNull() ?: 0).coerceIn(0, 99)
                         val payload = JSONObject()
                             .put("code", code.trim())
                             .put("service_floors", srvFloors)
                             .put("apartment_floors", aptFloors)
-                            .put("basement_floors", basementFloors.toIntOrNull() ?: 0)
-                            .put("apartments_per_floor", apartmentsPerFloor.toIntOrNull() ?: JSONObject.NULL)
-                            .put("total_floors", (srvFloors + aptFloors).coerceAtLeast(1))
+                            .put("basement_floors", (basementFloors.toIntOrNull() ?: 0).coerceIn(0, 20))
+                            .put("apartments_per_floor", apartmentsPerFloor.toIntOrNull()?.coerceIn(0, 99) ?: JSONObject.NULL)
+                            .put("total_floors", (srvFloors + aptFloors).coerceIn(1, 99))
                             .put("residential_area_sqm", residentialArea.toDoubleOrNull() ?: JSONObject.NULL)
                             .put("service_area_sqm", serviceArea.toDoubleOrNull() ?: JSONObject.NULL)
                             .put("rented_service_area_sqm", rentedServiceArea.toDoubleOrNull() ?: 0.0)

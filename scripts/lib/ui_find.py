@@ -24,6 +24,7 @@ def main() -> int:
     p.add_argument("--contains", action="store_true")
     p.add_argument("--last", action="store_true")
     p.add_argument("--index", type=int, default=0)
+    p.add_argument("--same-row-as")
     a = p.parse_args()
 
     try:
@@ -33,6 +34,15 @@ def main() -> int:
 
     def match(value: str, wanted: str) -> bool:
         return wanted in value if a.contains else value == wanted
+
+    anchor_y = None
+    if a.same_row_as is not None:
+        for n in root.iter("node"):
+            if match(n.attrib.get("text", ""), a.same_row_as):
+                m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", n.attrib.get("bounds", ""))
+                if m:
+                    anchor_y = (int(m.group(2)) + int(m.group(4))) // 2
+                    break
 
     hits = []
     for n in root.iter("node"):
@@ -48,7 +58,10 @@ def main() -> int:
         x1, y1, x2, y2 = map(int, m.groups())
         if x2 <= x1 or y2 <= y1:
             continue
-        hits.append(((x1 + x2) // 2, (y1 + y2) // 2))
+        cy = (y1 + y2) // 2
+        if anchor_y is not None and abs(cy - anchor_y) > 80:
+            continue
+        hits.append(((x1 + x2) // 2, cy))
 
     if not hits:
         return 1

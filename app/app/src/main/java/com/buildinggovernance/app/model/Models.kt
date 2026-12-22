@@ -44,6 +44,17 @@ fun defaultAllowedForRole(role: String, action: String): Boolean = when (role) {
     else -> false
 }
 
+data class AdminTransferRequest(
+    val id: String,
+    val workspaceId: String,
+    val fromUserId: String,
+    val fromUserName: String,
+    val toUserId: String,
+    val toUserName: String,
+    val status: String,
+    val createdAt: String,
+)
+
 data class WorkspaceInfo(
     val id: String,
     val name: String,
@@ -51,6 +62,7 @@ data class WorkspaceInfo(
     val role: String,
     val boardPosition: String = "",
     val isSystemAdmin: Boolean = false,
+    val pendingAdminTransfer: AdminTransferRequest? = null,
     val permissions: List<PermissionRule>,
 ) {
     val resolvedBoardPosition: String
@@ -62,10 +74,10 @@ data class WorkspaceInfo(
             }
         }
 
-    val isAdmin: Boolean get() = isSystemAdmin
+    val isAdmin: Boolean get() = isSystemAdmin || role == "owner" || role == "admin"
 
     fun can(module: String, action: String): Boolean {
-        if (isSystemAdmin || role == "owner") return true
+        if (isAdmin) return true
         return permissions.firstOrNull { it.module == module && it.action == action }?.allowed ?: false
     }
 }
@@ -104,6 +116,7 @@ data class WorkspaceInvite(
     val role: String,
     val status: String,
     val expiresAt: String,
+    val fullName: String = "",
     val email: String = "",
     val phone: String = "",
     val apartmentCode: String = "",

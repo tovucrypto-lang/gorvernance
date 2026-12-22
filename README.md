@@ -1,23 +1,23 @@
-# Ứng Dụng Quản Trị Chung Cư (BQT)
+# NOVAT-X — Ứng Dụng Quản Trị Chung Cư (BQT)
 
-Ứng dụng Android dành cho **Ban Quản Trị (BQT) chung cư** giúp theo dõi minh bạch **tài chính, thông tin căn hộ, sự cố vận hành và công việc nội bộ** ngay trên điện thoại.
+**NOVAT-X** là ứng dụng di động dành cho **Ban Quản Trị (BQT) chung cư** giúp theo dõi minh bạch **tài chính, thông tin căn hộ, sự cố vận hành và công việc nội bộ** ngay trên điện thoại.
 
 > **Chung cư A14B1-B2 Nam Trung Yên** · Phố Nguyễn Xuân Nham, phường Yên Hòa, thành phố Hà Nội  
 > Đơn vị vận hành: **Công ty HomeCare Hà Nội** · Hotline: **0589639277**
 
 ---
 
-## Tải App Android (Phiên bản v1.1.0)
+## Tải App Android (Phiên bản v1.0.0)
 
-- 👉 **[Tải ngay file cài đặt Android (.apk) — v1.1.0](https://github.com/tovucrypto-lang/gorvernance/releases/download/v1.1.0/BuildingGovernance-v1.1.0.apk)** *(Android 8.0 trở lên · ~2 MB · bản Production đã ký)*
+- 👉 **[Tải ngay file cài đặt Android (.apk) — v1.0.0](https://github.com/tovucrypto-lang/gorvernance/releases/latest)** *(Android 8.0 trở lên · bản Production chính thức đầu tiên)*
 - 📦 **[Xem tất cả bản phát hành (Releases)](https://github.com/tovucrypto-lang/gorvernance/releases/latest)**
 
 ### Hướng dẫn cài đặt trên điện thoại Android
 
 1. Mở link **Tải ngay file cài đặt Android (.apk)** ở trên bằng trình duyệt trên điện thoại (Chrome, Samsung Internet...).
-2. Chạm vào file `BuildingGovernance-v1.1.0.apk` vừa tải về để cài đặt.
+2. Chạm vào file `NOVAT-X-v*-prod.apk` vừa tải về để cài đặt.
 3. Nếu điện thoại hỏi *"Cho phép cài đặt ứng dụng từ nguồn không xác định"*, bật **Cho phép** rồi chọn **Cài đặt** *(nếu Google Play Protect hiện nhắc nhở app nội bộ chưa đưa lên CH Play, chọn **Vẫn cài đặt**)*.
-4. Mở ứng dụng và đăng nhập bằng **Email + Mật khẩu** do Admin Ban Quản Trị cấp.
+4. Mở ứng dụng **NOVAT-X** và đăng nhập bằng **Email + Mật khẩu** do Admin Ban Quản Trị cấp.
 
 ---
 
@@ -52,10 +52,11 @@ Dành cho Admin khi cần chuẩn bị dữ liệu tòa nhà ban đầu (thông 
 
 ### Cấu trúc mã nguồn
 
-- [`app/`](app/) — Ứng dụng Android (Kotlin, Jetpack Compose, `minSdk 26`, `targetSdk 37`, BQT Design System).
+- [`app/`](app/) — Ứng dụng Android **NOVAT-X** (Kotlin, Jetpack Compose, `minSdk 26`, `targetSdk 37`, NOVAT-X Design System).
+- [`Logo/`](Logo/) — Bộ nhận diện thương hiệu **NOVAT-X** 2.5D (`novatx-logo-25d.svg`, `android/novatx-playstore-512.png`, `ios/AppIcon.appiconset/`).
 - [`backend/`](backend/) — Cloudflare Worker API ([`src/`](backend/src/)), 10 migration SQL Postgres ([`supabase/migrations/`](backend/supabase/migrations/)), cấu hình Supabase CLI ([`supabase/`](backend/supabase/)), server test cục bộ ([`local/local-test-server.ts`](backend/local/local-test-server.ts)) và bộ test ([`tests/`](backend/tests/)).
 - [`docs/`](docs/) — Đặc tả MVP, tài liệu Design System ([`docs/design-system/README.md`](docs/design-system/README.md)) và phân tích giới hạn Free-tier ([`docs/free-tier-limits.md`](docs/free-tier-limits.md)).
-- [`index.html`](index.html) — Trang showcase tương tác cho BQT Design System.
+- [`index.html`](index.html) — Trang showcase tương tác cho NOVAT-X Design System.
 
 ### Triển khai môi trường Live (Supabase + Cloudflare Workers)
 
@@ -86,7 +87,7 @@ Dành cho Admin khi cần chuẩn bị dữ liệu tòa nhà ban đầu (thông 
    ```bash
    scripts/build-production.sh
    ```
-   *(File APK xuất ra tại `dist/BuildingGovernance-v1.1.0-prod.apk` kèm checksum `.sha256`.)*
+   *(File APK xuất ra tại `dist/NOVAT-X-v1.0.0-prod.apk` kèm checksum `.sha256`.)*
 3. Kiểm thử đăng nhập / đăng xuất live trên thiết bị hoặc emulator:
    ```bash
    PROD_TEST_EMAIL="email-live" PROD_TEST_PASSWORD="mat-khau-live" scripts/test-production-login.sh

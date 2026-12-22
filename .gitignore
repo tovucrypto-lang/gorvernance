@@ -1,9 +1,11 @@
 .DS_Store
 .tooling/
 .gradle/
+.kotlin/
 .idea/
 *.iml
 app/.gradle/
+app/.kotlin/
 app/local.properties
 app/secrets.properties
 app/keystore.properties

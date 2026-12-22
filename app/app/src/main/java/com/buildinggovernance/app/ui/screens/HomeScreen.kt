@@ -1,5 +1,6 @@
 package com.buildinggovernance.app.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -70,6 +71,7 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
 
     var loading by remember(wsId) { mutableStateOf(true) }
     var savingIssue by remember { mutableStateOf(false) }
+    var respondingTransfer by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
@@ -80,6 +82,7 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
         if (wsId.isBlank()) return@LaunchedEffect
         loading = true
         error = null
+        viewModel.refreshPendingTransfer()
         try {
             coroutineScope {
                 val dashDef = async { viewModel.runAuthed { token, api -> api.dashboard(token, wsId) } }
@@ -117,7 +120,7 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
     val boardPosition = ws?.resolvedBoardPosition?.ifBlank { null }
         ?: currentMember?.resolvedBoardPosition?.ifBlank { null }
         ?: roleLabel(role)
-    val isSystemAdmin = ws?.isSystemAdmin ?: currentMember?.isSystemAdmin ?: false
+    val isSystemAdmin = (ws?.isAdmin ?: false) || (currentMember?.isSystemAdmin == true) || role == "owner" || role == "admin"
     val greeting = timeGreeting(ws?.timezone.orEmpty())
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -146,7 +149,38 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
                 onAvatarClick = { viewModel.openOverlay(OverlayDestination.AccountSettings) },
             )
 
-            Spacer(Modifier.height(headerSpacer))
+            val pendingTransfer = ws?.pendingAdminTransfer?.takeIf {
+                it.status == "pending" && it.toUserId == user?.id
+            }
+            if (pendingTransfer != null) {
+                AdminTransferConfirmationToast(
+                    transfer = pendingTransfer,
+                    processing = respondingTransfer,
+                    onRespond = { accept ->
+                        scope.launch {
+                            respondingTransfer = true
+                            error = null
+                            try {
+                                viewModel.runAuthed { token, api ->
+                                    api.respondAdminTransfer(token, wsId, pendingTransfer.id, accept)
+                                }
+                                viewModel.loadProfile()
+                                reloadKey += 1
+                                AppToastController.show(
+                                    if (accept) "Bạn đã tiếp nhận toàn bộ quyền Admin hệ thống."
+                                    else "Đã từ chối chuyển giao quyền Admin.",
+                                )
+                            } catch (failure: Exception) {
+                                AppToastController.showError(failure.message ?: "Không thể xử lý xác nhận chuyển quyền.")
+                            } finally {
+                                respondingTransfer = false
+                            }
+                        }
+                    },
+                )
+            }
+
+            Spacer(Modifier.height(if (pendingTransfer != null) BqtTheme.spacing.space2 else headerSpacer))
 
             if (loading) {
                 LinearProgressIndicator(
@@ -929,6 +963,76 @@ private fun LegendDotLabel(label: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
         Text(label, style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
+    }
+}
+
+@Composable
+private fun AdminTransferConfirmationToast(
+    transfer: AdminTransferRequest,
+    processing: Boolean,
+    onRespond: (Boolean) -> Unit,
+) {
+    val colors = BqtTheme.colors
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = BqtTheme.radius.lgShape,
+        color = colors.surface.surface,
+        shadowElevation = BqtTheme.elevation.floating,
+        border = BorderStroke(BqtTheme.strokes.card, colors.status.warning.border),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(BqtTheme.spacing.space3),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(BqtTheme.radius.mdShape)
+                        .background(colors.status.warning.subtle),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Admin,
+                        contentDescription = null,
+                        tint = colors.status.warning.onSubtle,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Text(
+                    text = "Bạn chấp nhận chuyển giao quyền Admin từ ${transfer.fromUserName}",
+                    style = BqtTheme.typography.bodyMd,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.text.primary,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+            ) {
+                BqtSecondaryButton(
+                    text = "Từ chối",
+                    enabled = !processing,
+                    fullWidth = true,
+                    onClick = { onRespond(false) },
+                    modifier = Modifier.weight(1f),
+                )
+                BqtPrimaryButton(
+                    text = "Đồng ý",
+                    enabled = !processing,
+                    loading = processing,
+                    onClick = { onRespond(true) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
 }
 

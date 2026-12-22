@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BQT Design System Showcase — Quản trị Chung cư</title>
+  <title>NOVAT-X Design System Showcase — Quản trị Chung cư</title>
   <style>
     :root {
       /* === Brand & Action Tokens (LightBqtColors) === */
@@ -207,17 +207,48 @@
       gap: 10px;
     }
     .brand-mark {
-      width: 36px;
-      height: 36px;
-      border-radius: 10px;
-      background: var(--brand-primary);
-      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, #F8FAFF 0%, #FFFFFF 48%, #E8F1FF 100%);
+      border: 1px solid var(--border-default);
+      box-shadow: var(--shadow-card);
       display: grid;
       place-items: center;
-      font-weight: 700;
-      font-size: 14px;
+      padding: 4px;
+      overflow: hidden;
     }
-    [data-theme="dark"] .brand-mark { color: #FFFFFF; }
+    .brand-mark img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .icon-preview-box {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid var(--border-default);
+      background: var(--bg-surface-subtle);
+    }
+    .app-icon-tile {
+      width: 84px;
+      height: 84px;
+      flex-shrink: 0;
+      box-shadow: 0 8px 20px rgba(3, 45, 117, 0.14);
+      border: 1px solid rgba(7, 106, 245, 0.12);
+      overflow: hidden;
+      background: #fff;
+    }
+    .app-icon-tile img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .app-icon-tile.ios { border-radius: 22.5%; }
+    .app-icon-tile.android-circle { border-radius: 50%; }
     .brand-title h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
     .brand-title p { font-size: 12px; color: var(--text-tertiary); }
 
@@ -1021,14 +1052,17 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand-title">
-        <div class="brand-mark">BQT</div>
+        <div class="brand-mark" aria-label="NOVAT-X Logo">
+          <img src="Logo/ios/AppIcon.appiconset/AppIcon-180.png" alt="NOVAT-X App Icon" />
+        </div>
         <div>
-          <h1>Building Governance Design System</h1>
-          <p>Showcase 4 tầng: Tokens → Style → Components → Patterns</p>
+          <h1>NOVAT-X Design System</h1>
+          <p>Showcase 4 tầng: Brand → Tokens → Style → Components → Patterns</p>
         </div>
       </div>
 
       <nav class="nav-links" aria-label="Điều hướng showcase">
+        <a class="nav-link" href="#brand">0. Brand &amp; Icon</a>
         <a class="nav-link" href="#tokens">1. Color Tokens</a>
         <a class="nav-link" href="#typography">2. Typography</a>
         <a class="nav-link" href="#dimensions">3. Style &amp; Scale</a>
@@ -1050,10 +1084,10 @@
     <!-- Hero Intro -->
     <section class="hero-banner">
       <div>
-        <h2>Design System cho Ban Quản trị Chung cư</h2>
+        <h2>NOVAT-X Design System — Quản trị Chung cư</h2>
         <p>
-          Kết hợp cấu trúc rõ ràng, dễ đọc cho người dùng 35–65 tuổi (body 15sp, số tiền <code>tabular-nums</code>, chạm tối thiểu 44–48dp)
-          cùng màu chủ đạo <strong>Electric Blue #076AF5</strong>, nút chính nền xanh chủ đạo và nút thứ cấp dạng stroke xanh bo tròn <strong>full-pill</strong>.
+          Hệ thống nhận diện và giao diện hợp nhất cho sản phẩm <strong>NOVAT-X</strong> — kết hợp cấu trúc rõ ràng cho người dùng 35–65 tuổi
+          (body 15sp, số tiền <code>tabular-nums</code>, chạm tối thiểu 44–48dp) cùng màu chủ đạo <strong>Electric Blue #076AF5</strong> và logo 2.5D đồng bộ trên Android &amp; iOS.
         </p>
       </div>
       <div class="hero-stats tabular">
@@ -1072,6 +1106,59 @@
         <div class="hero-stat-box">
           <div class="k">Pattern Library</div>
           <div class="v">5 Patterns</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 0. BRAND IDENTITY & APP ICON -->
+    <section id="brand" class="section">
+      <div class="section-head">
+        <h2>0. Brand Identity &amp; App Icon (<code>BrandTokens.kt</code> · <code>BqtBrandLogo.kt</code>)</h2>
+        <span>Sản phẩm <strong>NOVAT-X</strong> · Logo 2.5D đồng bộ Splash Screen → Android &amp; iOS</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="bqt-card">
+          <div style="display: flex; align-items: center; gap: 14px;">
+            <div style="width: 76px; height: 76px; padding: 8px; border-radius: 18px; background: linear-gradient(145deg, #F8FAFF 0%, #FFFFFF 50%, #E8F1FF 100%); border: 1px solid var(--border-default); display: grid; place-items: center; flex-shrink: 0;">
+              <img src="Logo/novatx-logo-25d.svg" alt="NOVAT-X 2.5D Splash Logo" style="width: 100%; height: 100%; display: block;" />
+            </div>
+            <div>
+              <span class="bqt-pill tone-info" style="margin-bottom: 6px;">BrandTokens.kt</span>
+              <div style="font-size: 22px; font-weight: 700; letter-spacing: 0.04em;">NOVAT-X</div>
+              <div style="font-size: 14px; color: var(--text-secondary); margin-top: 2px;">Minh bạch vận hành · Kết nối Ban Quản Trị</div>
+            </div>
+          </div>
+          <div class="bqt-divider"></div>
+          <div class="bqt-subtle-box tabular">
+            <div class="bqt-kv-row"><span class="bqt-kv-label">Product Name Token</span><span class="bqt-kv-value"><code>BqtTheme.brand.appName = "NOVAT-X"</code></span></div>
+            <div class="bqt-kv-row"><span class="bqt-kv-label">2.5D Master SVG</span><span class="bqt-kv-value"><code>Logo/novatx-logo-25d.svg</code></span></div>
+            <div class="bqt-kv-row"><span class="bqt-kv-label">Compose Component</span><span class="bqt-kv-value"><code>NovatXLogo25D()</code> / <code>NovatXAppIconBadge()</code></span></div>
+          </div>
+        </div>
+
+        <div class="bqt-card">
+          <div style="font-size: 16px; font-weight: 600;">App Icon đa nền tảng (Android Adaptive &amp; iOS AppIcon)</div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+            <div class="icon-preview-box">
+              <div class="app-icon-tile ios">
+                <img src="Logo/ios/AppIcon.appiconset/AppIcon-180.png" alt="NOVAT-X iOS Icon" />
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 600;">iOS AppIcon</div>
+                <div style="font-size: 12px; color: var(--text-secondary);">Opaque RGB PNG (40 → 1024px) + <code>Contents.json</code></div>
+              </div>
+            </div>
+            <div class="icon-preview-box">
+              <div class="app-icon-tile android-circle">
+                <img src="app/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" alt="NOVAT-X Android Adaptive Icon" />
+              </div>
+              <div>
+                <div style="font-size: 14px; font-weight: 600;">Android Adaptive</div>
+                <div style="font-size: 12px; color: var(--text-secondary);"><code>mipmap-anydpi-v26</code> (safe zone 66/108dp) + Play Store 512px</div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>

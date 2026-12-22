@@ -105,13 +105,26 @@ test("2. Invite lifecycle, anti-escalation, RBAC & suspension enforcement", asyn
   const denied = await api(harness, `/v1/workspaces/${wsId}/tasks`, { token: outsiderToken });
   assert.equal(denied.status, 403);
 
-  // Admin cannot invite an Admin
+  // Owner === Admin: Admin can invite an Admin and custom role groups
   const adminInviteAdmin = await api(harness, `/v1/workspaces/${wsId}/invitations`, {
     method: "POST",
     token: adminToken,
-    body: { role: "admin", expiresInDays: 7 },
+    body: {
+      role: "admin",
+      expiresInDays: 3,
+      email: "deputy@bqt.local",
+      phone: "0911222333",
+      apartmentCode: "1001-B1",
+    },
   });
-  assert.equal(adminInviteAdmin.status, 403);
+  assert.equal(adminInviteAdmin.status, 201);
+  assert.equal(adminInviteAdmin.json.email, "deputy@bqt.local");
+  const adminInvRow = harness.db.invitations.find((i) => i.status === "pending" && i.role === "admin")!;
+  await api(harness, `/v1/workspaces/${wsId}/invitations/${adminInvRow.id}`, {
+    method: "PATCH",
+    token: adminToken,
+    body: { status: "revoked" },
+  });
 
   // Admin invites Editor, outsider accepts once
   const inviteRes = await api(harness, `/v1/workspaces/${wsId}/invitations`, {
@@ -165,7 +178,7 @@ test("2. Invite lifecycle, anti-escalation, RBAC & suspension enforcement", asyn
   assert.equal(acceptRevoked.status, 409);
   assert.ok(newUserId);
 
-  // Admin cannot modify Owner or promote Editor to Admin
+  // Owner's role/status stay protected, while Admin can promote Editor to Admin, update board position & building profile, and save custom permission groups
   const ownerUserId = String(harness.db.workspace_members.find((m) => m.role === "owner")!.user_id);
   const editorUserId = String(harness.db.workspace_members.find((m) => m.role === "editor")!.user_id);
 
@@ -179,9 +192,38 @@ test("2. Invite lifecycle, anti-escalation, RBAC & suspension enforcement", asyn
   const promoteAdmin = await api(harness, `/v1/workspaces/${wsId}/members/${editorUserId}`, {
     method: "PATCH",
     token: adminToken,
-    body: { role: "admin" },
+    body: {
+      role: "admin",
+      boardPosition: "Phó ban",
+      apartmentCode: "908-B1",
+      phone: "0988777666",
+    },
   });
-  assert.equal(promoteAdmin.status, 403);
+  assert.equal(promoteAdmin.status, 200);
+  const demoteBack = await api(harness, `/v1/workspaces/${wsId}/members/${editorUserId}`, {
+    method: "PATCH",
+    token: adminToken,
+    body: { role: "editor", boardPosition: "Thành viên" },
+  });
+  assert.equal(demoteBack.status, 200);
+
+  const bldGet = await api(harness, `/v1/workspaces/${wsId}/building`, { token: adminToken });
+  assert.equal(bldGet.status, 200);
+  const bld = bldGet.json.building as Record<string, unknown>;
+  const adminBuildingUpdate = await api(harness, `/v1/workspaces/${wsId}/building`, {
+    method: "PATCH",
+    token: adminToken,
+    headers: { "if-match": String(bld.updated_at) },
+    body: { notes: "Cập nhật bởi Admin" },
+  });
+  assert.equal(adminBuildingUpdate.status, 200);
+
+  const customPermUpdate = await api(harness, `/v1/workspaces/${wsId}/permissions`, {
+    method: "PUT",
+    token: adminToken,
+    body: { permissions: [{ role: "Kế toán", module: "finance", action: "view", allowed: true }] },
+  });
+  assert.equal(customPermUpdate.status, 200);
 
   // Dynamic permission matrix enforcement
   const disableTaskCreate = await api(harness, `/v1/workspaces/${wsId}/permissions`, {
@@ -896,4 +938,135 @@ test("Test 8: Tower reconfiguration expands database floors, stacks & apartments
   assert.deepEqual(b3FloorNums, [2, 3, 4, 5, 6]);
   const b3AptsRes = await api(harness, `/v1/workspaces/${wsId}/apartments?tower_id=${b3.id}&limit=200`, { token: ownerToken });
   assert.equal((b3AptsRes.json.records as unknown[]).length, 20);
+
+  // Rename tower with Vietnamese name + shrink + re-expand + delete & re-create same name
+  const renameB3Res = await api(harness, `/v1/workspaces/${wsId}/towers/${b3.id}`, {
+    method: "PATCH",
+    token: ownerToken,
+    headers: { "if-match": String(b3.updated_at) },
+    body: {
+      code: "Tòa B3",
+      service_floors: 2,
+      apartment_floors: 3,
+      apartments_per_floor: 2,
+      total_floors: 5,
+    },
+  });
+  assert.equal(renameB3Res.status, 200);
+  const b3Renamed = renameB3Res.json.record as Record<string, unknown>;
+  assert.equal(b3Renamed.code, "Tòa B3");
+
+  const b3AptsShrunkRes = await api(harness, `/v1/workspaces/${wsId}/apartments?tower_id=${b3.id}&limit=200`, { token: ownerToken });
+  assert.equal((b3AptsShrunkRes.json.records as unknown[]).length, 6);
+
+  const deleteB3Res = await api(harness, `/v1/workspaces/${wsId}/towers/${b3.id}`, {
+    method: "DELETE",
+    token: ownerToken,
+    headers: { "if-match": String(b3Renamed.updated_at) },
+  });
+  assert.equal(deleteB3Res.status, 200);
+
+  const recreateB3Res = await api(harness, `/v1/workspaces/${wsId}/towers`, {
+    method: "POST",
+    token: ownerToken,
+    body: {
+      code: "Tòa B3",
+      service_floors: 1,
+      apartment_floors: 2,
+      apartments_per_floor: 3,
+      total_floors: 3,
+    },
+  });
+  assert.equal(recreateB3Res.status, 201);
+});
+
+test("9. Admin transfer requires recipient confirmation and transfers full Admin authority", async () => {
+  const harness = createLocalTestHarness({ seeded: true });
+  const ownerToken = await loginToken(harness, "owner@bqt.local");
+  const editorToken = await loginToken(harness, "editor@bqt.local");
+
+  const ownerMe = await api(harness, "/v1/me", { token: ownerToken });
+  const wsId = String((ownerMe.json.workspaces as Array<Record<string, unknown>>)[0].id);
+  const membersRes = await api(harness, `/v1/workspaces/${wsId}/members`, { token: ownerToken });
+  const editorMember = (membersRes.json.members as Array<Record<string, unknown>>).find((m) => m.email === "editor@bqt.local")!;
+  const editorId = String(editorMember.user_id);
+
+  // 1. Owner requests transfer -> pending, reject works
+  const req1 = await api(harness, `/v1/workspaces/${wsId}/admin-transfer`, {
+    method: "POST",
+    token: ownerToken,
+    body: { targetUserId: editorId },
+  });
+  assert.equal(req1.status, 201);
+  const req1Id = String((req1.json.request as Record<string, unknown>).id);
+
+  const editorMePending = await api(harness, "/v1/me", { token: editorToken });
+  const editorWsPending = (editorMePending.json.workspaces as Array<Record<string, unknown>>)[0];
+  const pendingTransfer = editorWsPending.pendingAdminTransfer as Record<string, unknown>;
+  assert.equal(pendingTransfer.id, req1Id);
+  assert.equal(pendingTransfer.status, "pending");
+  assert.equal(pendingTransfer.toUserId, editorId);
+
+  const rejRes = await api(harness, `/v1/workspaces/${wsId}/admin-transfer/${req1Id}/reject`, {
+    method: "POST",
+    token: editorToken,
+  });
+  assert.equal(rejRes.status, 200);
+
+  // Owner still holds Admin rights after rejection
+  const ownerStillAdmin = await api(harness, `/v1/workspaces/${wsId}/members`, { token: ownerToken });
+  assert.equal(ownerStillAdmin.status, 200);
+
+  // 2. Owner requests transfer again -> cancel works
+  const req2 = await api(harness, `/v1/workspaces/${wsId}/admin-transfer`, {
+    method: "POST",
+    token: ownerToken,
+    body: { targetUserId: editorId },
+  });
+  assert.equal(req2.status, 201);
+  const req2Id = String((req2.json.request as Record<string, unknown>).id);
+  const cancelRes = await api(harness, `/v1/workspaces/${wsId}/admin-transfer/${req2Id}`, {
+    method: "DELETE",
+    token: ownerToken,
+  });
+  assert.equal(cancelRes.status, 200);
+
+  // 3. Owner requests transfer -> Editor accepts -> full Admin/Owner privileges move to Editor and Owner loses Admin access
+  const req3 = await api(harness, `/v1/workspaces/${wsId}/admin-transfer`, {
+    method: "POST",
+    token: ownerToken,
+    body: { targetUserId: editorId },
+  });
+  assert.equal(req3.status, 201);
+  const req3Id = String((req3.json.request as Record<string, unknown>).id);
+
+  // Wrong user cannot accept
+  const ownerSelfAccept = await api(harness, `/v1/workspaces/${wsId}/admin-transfer/${req3Id}/accept`, {
+    method: "POST",
+    token: ownerToken,
+  });
+  assert.equal(ownerSelfAccept.status, 409);
+
+  const acceptRes = await api(harness, `/v1/workspaces/${wsId}/admin-transfer/${req3Id}/accept`, {
+    method: "POST",
+    token: editorToken,
+  });
+  assert.equal(acceptRes.status, 200);
+
+  const newAdminMe = await api(harness, "/v1/me", { token: editorToken });
+  const newAdminWs = (newAdminMe.json.workspaces as Array<Record<string, unknown>>)[0];
+  assert.equal(newAdminWs.role, "owner");
+  assert.equal(newAdminWs.isSystemAdmin, true);
+  assert.equal(newAdminWs.pendingAdminTransfer, null);
+
+  const oldAdminMe = await api(harness, "/v1/me", { token: ownerToken });
+  const oldAdminWs = (oldAdminMe.json.workspaces as Array<Record<string, unknown>>)[0];
+  assert.equal(oldAdminWs.role, "editor");
+  assert.equal(oldAdminWs.isSystemAdmin, false);
+
+  // Old Admin no longer accesses admin-only endpoints; new Admin does
+  const oldAdminMembersDenied = await api(harness, `/v1/workspaces/${wsId}/members`, { token: ownerToken });
+  assert.equal(oldAdminMembersDenied.status, 403);
+  const newAdminMembersAllowed = await api(harness, `/v1/workspaces/${wsId}/members`, { token: editorToken });
+  assert.equal(newAdminMembersAllowed.status, 200);
 });

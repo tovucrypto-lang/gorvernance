@@ -30,6 +30,7 @@ object LocalTestBackend : AppBackend {
         val role: String,
         var status: String,
         val expiresAt: String,
+        val fullName: String = "",
         val email: String = "",
         val phone: String = "",
         val apartmentCode: String = "",
@@ -81,6 +82,7 @@ object LocalTestBackend : AppBackend {
     private val attachmentBytes = mutableMapOf<String, ByteArray>()
     private val backupsList = mutableListOf<BackupJob>()
     private val backupSnapshots = mutableMapOf<String, String>()
+    private var pendingTransfer: AdminTransferRequest? = null
 
     private data class StackSpec(
         val apartmentType: String,
@@ -233,6 +235,7 @@ object LocalTestBackend : AppBackend {
         assetsList.clear(); issuesList.clear(); maintenanceList.clear(); inspectionsList.clear()
         draftsList.clear(); attachmentsList.clear(); attachmentBytes.clear(); backupsList.clear()
         backupSnapshots.clear()
+        pendingTransfer = null
 
         val ownerId = "aaaa0001-0000-4000-8000-000000000001"
         val adminId = "aaaa0002-0000-4000-8000-000000000002"
@@ -649,7 +652,7 @@ object LocalTestBackend : AppBackend {
     private fun requirePerm(accessToken: String, module: String, action: String): Account {
         val u = actor(accessToken)
         val m = requireActiveMember(u.id)
-        if (m.isSystemAdmin || m.role == "owner") return u
+        if (m.isSystemAdmin || m.role == "owner" || m.role == "admin") return u
         val roleGroup = m.boardPosition.ifBlank { normalizePermissionRole(m.role) }
         val ok = (permissionsList.firstOrNull { it.role == roleGroup && it.module == module && it.action == action }
             ?: permissionsList.firstOrNull { it.role == m.role && it.module == module && it.action == action })?.allowed == true
@@ -759,7 +762,7 @@ object LocalTestBackend : AppBackend {
         val u = actor(accessToken)
         val m = membersList.firstOrNull { it.userId == u.id && it.status == "active" }
         val workspaces = if (m == null) emptyList() else {
-            val perms = if (m.isSystemAdmin || m.role == "owner") {
+            val perms = if (m.isSystemAdmin || m.role == "owner" || m.role == "admin") {
                 PERMISSION_MODULES.flatMap { mod ->
                     PERMISSION_ACTIONS.map { act -> PermissionRule(m.role, mod, act, true) }
                 }
@@ -775,6 +778,9 @@ object LocalTestBackend : AppBackend {
                     role = m.role,
                     boardPosition = m.boardPosition,
                     isSystemAdmin = m.isSystemAdmin,
+                    pendingAdminTransfer = pendingTransfer?.takeIf {
+                        it.status == "pending" && (it.toUserId == u.id || it.fromUserId == u.id || m.role == "owner" || m.role == "admin" || m.isSystemAdmin)
+                    },
                     permissions = perms,
                 ),
             )
@@ -867,19 +873,14 @@ object LocalTestBackend : AppBackend {
         isSystemAdmin: Boolean?,
         apartmentCode: String?,
         phone: String?,
+        fullName: String?,
     ) {
         checkWorkspace(workspaceId)
-        val (u, admin) = requireAdminUser(accessToken)
+        val (u, _) = requireAdminUser(accessToken)
         val target = membersList.firstOrNull { it.userId == userId } ?: throw BackendFailure(404, "Không tìm thấy thành viên.")
         if (target.role == "owner" && (role != null || status != null)) throw BackendFailure(403, "Không thể sửa Owner.")
-        if (role != null && role !in listOf("editor", "viewer") && !(role == "admin" && admin.role == "owner")) {
-            throw BackendFailure(403, "Chỉ Owner mới được gán Admin.")
-        }
         if (isSystemAdmin == false) {
             throw BackendFailure(422, "Admin là vai trò kiêm nhiệm chỉ dành cho 1 tài khoản. Hãy chọn tài khoản khác để chuyển quyền Admin.")
-        }
-        if ((boardPosition != null || isSystemAdmin != null) && admin.role != "owner" && !admin.isSystemAdmin) {
-            throw BackendFailure(403, "Chỉ Admin hệ thống mới được thay đổi chức danh BQT hoặc chuyển quyền Admin.")
         }
         if (role != null) target.role = role
         if (status != null) target.status = status
@@ -887,6 +888,9 @@ object LocalTestBackend : AppBackend {
         if (apartmentCode != null) target.apartmentCode = apartmentCode.trim()
         if (phone != null) {
             accounts.firstOrNull { it.id == userId }?.phone = phone.trim()
+        }
+        if (!fullName.isNullOrBlank()) {
+            accounts.firstOrNull { it.id == userId }?.displayName = fullName.trim()
         }
         if (isSystemAdmin == true) {
             membersList.forEach { it.isSystemAdmin = (it.userId == userId) }
@@ -929,6 +933,7 @@ object LocalTestBackend : AppBackend {
                 role = row.role,
                 status = effectiveStatus,
                 expiresAt = row.expiresAt,
+                fullName = row.fullName,
                 email = row.email,
                 phone = row.phone,
                 apartmentCode = row.apartmentCode,
@@ -945,17 +950,18 @@ object LocalTestBackend : AppBackend {
         email: String,
         phone: String,
         apartmentCode: String,
+        fullName: String,
     ): String {
         checkWorkspace(workspaceId)
-        val (u, admin) = requireAdminUser(accessToken)
+        val (u, _) = requireAdminUser(accessToken)
         val normalizedRole = normalizePermissionRole(role)
         val knownCustomRoles = permissionsList.map { it.role }.toSet()
         val allowedRoles = DEFAULT_PERMISSION_ROLES + knownCustomRoles + listOf("editor", "viewer", "admin")
         if (normalizedRole !in allowedRoles && role.trim() !in allowedRoles) {
             throw BackendFailure(422, "Nhóm quyền không hợp lệ.")
         }
-        if ((role == "admin" || normalizedRole == "Trưởng ban") && admin.role != "owner" && !admin.isSystemAdmin) {
-            throw BackendFailure(403, "Chỉ Trưởng ban hoặc Admin hệ thống mới được mời nhóm quyền này.")
+        if (role.trim().equals("owner", ignoreCase = true)) {
+            throw BackendFailure(403, "Không thể mời trực tiếp vai trò Owner.")
         }
         val storedInviteRole = when {
             role.trim() in knownCustomRoles -> role.trim()
@@ -972,13 +978,14 @@ object LocalTestBackend : AppBackend {
                 throw BackendFailure(409, "Đã có lời mời đang chờ xác nhận cho $cleanEmail.")
             }
         }
+        val cleanFullName = fullName.trim()
         val defaultPassword = "Bqt@" + (100000..999999).random()
         if (cleanEmail.isNotBlank() && accounts.none { it.email.equals(cleanEmail, ignoreCase = true) }) {
             accounts += Account(
                 id = uuid(),
                 email = cleanEmail,
                 password = defaultPassword,
-                displayName = cleanEmail.substringBefore("@"),
+                displayName = cleanFullName.ifBlank { cleanEmail.substringBefore("@") },
                 phone = phone.trim(),
             )
         }
@@ -989,6 +996,7 @@ object LocalTestBackend : AppBackend {
             role = storedInviteRole,
             status = "pending",
             expiresAt = Instant.now().plusSeconds(expiresInDays * 86400L).toString(),
+            fullName = cleanFullName,
             email = cleanEmail,
             phone = phone.trim(),
             apartmentCode = apartmentCode.trim(),
@@ -1006,6 +1014,83 @@ object LocalTestBackend : AppBackend {
         val inv = invitesList.firstOrNull { it.id == invitationId && it.status == "pending" } ?: throw BackendFailure(404, "Không tìm thấy lời mời.")
         inv.status = "revoked"
         logAudit(u, "invitations.update", "invitations", invitationId)
+    }
+
+    @Synchronized
+    override fun adminTransferStatus(accessToken: String, workspaceId: String): AdminTransferRequest? {
+        checkWorkspace(workspaceId)
+        val u = actor(accessToken)
+        val m = requireActiveMember(u.id)
+        val req = pendingTransfer?.takeIf { it.status == "pending" } ?: return null
+        return if (req.toUserId == u.id || req.fromUserId == u.id || m.role == "owner" || m.role == "admin" || m.isSystemAdmin) req else null
+    }
+
+    @Synchronized
+    override fun requestAdminTransfer(accessToken: String, workspaceId: String, targetUserId: String): AdminTransferRequest {
+        checkWorkspace(workspaceId)
+        val (u, _) = requireAdminUser(accessToken)
+        if (targetUserId == u.id) throw BackendFailure(422, "Không thể chuyển giao quyền Admin cho chính tài khoản hiện tại.")
+        val targetMember = membersList.firstOrNull { it.userId == targetUserId && it.status == "active" }
+            ?: throw BackendFailure(404, "Không tìm thấy thành viên đang hoạt động.")
+        val targetAcc = accounts.firstOrNull { it.id == targetMember.userId }
+        val fromName = u.displayName.ifBlank { u.email.substringBefore("@").ifBlank { "Admin" } }
+        val toName = targetAcc?.displayName?.ifBlank { null } ?: targetAcc?.email?.substringBefore("@") ?: "Thành viên"
+        val created = AdminTransferRequest(
+            id = uuid(),
+            workspaceId = workspaceId,
+            fromUserId = u.id,
+            fromUserName = fromName,
+            toUserId = targetUserId,
+            toUserName = toName,
+            status = "pending",
+            createdAt = nowTs(),
+        )
+        pendingTransfer = created
+        logAudit(u, "admin_transfer.requested", "admin_transfer_requests", created.id)
+        return created
+    }
+
+    @Synchronized
+    override fun respondAdminTransfer(accessToken: String, workspaceId: String, requestId: String, accept: Boolean) {
+        checkWorkspace(workspaceId)
+        val u = actor(accessToken)
+        val recipient = requireActiveMember(u.id)
+        val req = pendingTransfer?.takeIf { it.id == requestId && it.status == "pending" }
+            ?: throw BackendFailure(409, "Yêu cầu chuyển giao không còn hiệu lực.")
+        if (req.toUserId != u.id) throw BackendFailure(403, "Chỉ tài khoản nhận chuyển giao mới được xác nhận.")
+        if (!accept) {
+            pendingTransfer = req.copy(status = "rejected")
+            logAudit(u, "admin_transfer.rejected", "admin_transfer_requests", req.id)
+            return
+        }
+        membersList.forEach { m ->
+            if (m.userId != req.toUserId) {
+                m.isSystemAdmin = false
+                if (m.userId == req.fromUserId || m.role == "owner") {
+                    m.role = "editor"
+                }
+                if (m.userId == req.fromUserId && m.boardPosition in listOf("Trưởng ban", "Phó ban")) {
+                    m.boardPosition = "Thành viên"
+                }
+            }
+        }
+        recipient.role = "owner"
+        recipient.isSystemAdmin = true
+        if (recipient.boardPosition.isBlank() || recipient.boardPosition == "Thành viên") {
+            recipient.boardPosition = "Trưởng ban"
+        }
+        pendingTransfer = req.copy(status = "accepted")
+        logAudit(u, "admin_transfer.accepted", "admin_transfer_requests", req.id)
+    }
+
+    @Synchronized
+    override fun cancelAdminTransfer(accessToken: String, workspaceId: String, requestId: String) {
+        checkWorkspace(workspaceId)
+        val (u, _) = requireAdminUser(accessToken)
+        val req = pendingTransfer?.takeIf { it.id == requestId && it.status == "pending" }
+            ?: throw BackendFailure(404, "Không tìm thấy yêu cầu chuyển giao đang chờ.")
+        pendingTransfer = req.copy(status = "cancelled")
+        logAudit(u, "admin_transfer.cancelled", "admin_transfer_requests", req.id)
     }
 
     @Synchronized
@@ -1116,7 +1201,7 @@ object LocalTestBackend : AppBackend {
     override fun updateBuilding(accessToken: String, workspaceId: String, updatedAt: String?, payload: JSONObject): BuildingProfile {
         checkWorkspace(workspaceId); val u = requirePerm(accessToken, "building", "update")
         val actorMember = requireActiveMember(u.id)
-        if (!actorMember.isSystemAdmin && actorMember.role != "owner") {
+        if (!actorMember.isSystemAdmin && actorMember.role != "owner" && actorMember.role != "admin") {
             throw BackendFailure(403, "Chỉ tài khoản Admin mới được cập nhật thông tin vận hành và chung cư.")
         }
         val cur = building ?: throw BackendFailure(404, "Chưa có hồ sơ tòa nhà.")

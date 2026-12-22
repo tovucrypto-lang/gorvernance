@@ -1,6 +1,6 @@
 import { ApiError, json, readJson } from "./errors";
 import { requireAdmin, requireMembership, requirePermission } from "./authorization";
-import { queryPath, supabaseRest } from "./supabase";
+import { queryPath, supabaseRest, supabaseRestCount } from "./supabase";
 import type { AuthenticatedUser, Env, PermissionAction } from "./types";
 
 type DomainContext = {
@@ -279,8 +279,12 @@ function cleanPayload(
   if ("title" in payload && typeof payload.title === "string" && payload.title.length > 180) {
     throw new ApiError(422, "invalid_title", "Tiêu đề tối đa 180 ký tự.");
   }
-  if ("code" in payload && typeof payload.code === "string" && !/^[A-Za-z0-9-]{1,10}$/.test(payload.code)) {
-    throw new ApiError(422, "invalid_tower_code", "Mã tháp chỉ gồm 1–10 chữ cái, số hoặc dấu gạch ngang.");
+  if ("code" in payload && typeof payload.code === "string") {
+    const cleanCode = payload.code.trim();
+    if (cleanCode.length < 1 || cleanCode.length > 40) {
+      throw new ApiError(422, "invalid_tower_code", "Tên tòa phải từ 1 đến 40 ký tự.");
+    }
+    payload.code = cleanCode;
   }
   if (typeof payload.amount === "number" && payload.amount <= 0) {
     throw new ApiError(422, "invalid_amount", "Số tiền phải lớn hơn 0.");
@@ -379,6 +383,18 @@ async function enrichAndValidateTowerPayload(
   existing?: Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
   const merged = { ...(existing ?? {}), ...payload };
+  const checkIntRange = (key: string, label: string, min: number, max: number) => {
+    const v = merged[key];
+    if (typeof v === "number" && (v < min || v > max)) {
+      throw new ApiError(422, "invalid_tower_structure", `${label} phải từ ${min} đến ${max}.`);
+    }
+  };
+  checkIntRange("service_floors", "Số tầng dịch vụ", 0, 99);
+  checkIntRange("apartment_floors", "Số tầng căn hộ", 0, 99);
+  checkIntRange("total_floors", "Tổng số tầng", 0, 99);
+  checkIntRange("basement_floors", "Số tầng hầm", 0, 20);
+  checkIntRange("apartments_per_floor", "Số căn hộ mỗi tầng", 0, 99);
+
   const serviceArea = merged.service_area_sqm;
   const rentedService = merged.rented_service_area_sqm;
   if (typeof serviceArea === "number" && typeof rentedService === "number" && rentedService > serviceArea) {
@@ -440,6 +456,34 @@ async function updateRow(context: DomainContext, table: string, id: string, payl
   });
   if (rows.length === 0) throw new ApiError(409, "stale_update", "Bản ghi đã thay đổi. Tải lại trước khi lưu.");
   return rows[0];
+}
+
+async function softDeleteRow(
+  context: DomainContext,
+  table: string,
+  id: string,
+  deletedAt = new Date().toISOString(),
+): Promise<string> {
+  const version = context.request.headers.get("if-match")?.replace(/^"|"$/g, "");
+  if (!version || Number.isNaN(Date.parse(version))) {
+    throw new ApiError(428, "version_required", "Cần gửi If-Match với phiên bản updated_at hiện tại.");
+  }
+  const { count } = await supabaseRestCount(
+    context.env,
+    context.accessToken,
+    queryPath(table, {
+      workspace_id: `eq.${context.workspaceId}`,
+      id: `eq.${id}`,
+      deleted_at: "is.null",
+      updated_at: `eq.${version}`,
+    }),
+    {
+      method: "PATCH",
+      body: JSON.stringify({ deleted_at: deletedAt }),
+    },
+  );
+  if (count === 0) throw new ApiError(409, "stale_update", "Bản ghi đã thay đổi. Tải lại trước khi xóa.");
+  return id;
 }
 
 async function enrichApartments(context: DomainContext, apartments: Array<Record<string, unknown>>) {
@@ -515,7 +559,7 @@ async function handleQuickCapture(context: DomainContext, itemId?: string, subAc
 
   if (method === "GET" && !itemId) {
     const membership = await requireMembership(context.env, context.accessToken, context.user, context.workspaceId);
-    if (membership.role !== "owner" && membership.role !== "admin") {
+    if (membership.role !== "owner" && membership.role !== "admin" && !membership.is_system_admin) {
       try {
         await requireDomainPermission(context, "tasks", "view");
       } catch {
@@ -542,8 +586,8 @@ async function handleQuickCapture(context: DomainContext, itemId?: string, subAc
     } catch {
       await requireDomainPermission(context, "operations", "delete");
     }
-    const deleted = await updateRow(context, "quick_capture_drafts", itemId, { deleted_at: new Date().toISOString() });
-    return json({ deleted: true, id: deleted.id });
+    const id = await softDeleteRow(context, "quick_capture_drafts", itemId);
+    return json({ deleted: true, id });
   }
 
   if (method === "POST" && itemId && subAction === "convert") {
@@ -728,8 +772,8 @@ async function handleCatalogs(context: DomainContext, itemId?: string): Promise<
   }
   if (method === "DELETE" && itemId) {
     validateId(itemId);
-    const record = await updateRow(context, "workspace_catalogs", itemId, { deleted_at: new Date().toISOString() });
-    return json({ deleted: true, id: record.id });
+    const id = await softDeleteRow(context, "workspace_catalogs", itemId);
+    return json({ deleted: true, id });
   }
   throw new ApiError(405, "method_not_allowed", "Phương thức không được hỗ trợ cho danh mục.");
 }
@@ -864,8 +908,8 @@ async function handleInspections(context: DomainContext, suffixSegments: string[
     }
     if (method === "DELETE" && itemId) {
       validateId(itemId);
-      const deleted = await updateRow(context, "inspection_items", itemId, { deleted_at: new Date().toISOString() });
-      return json({ deleted: true, id: deleted.id });
+      const id = await softDeleteRow(context, "inspection_items", itemId);
+      return json({ deleted: true, id });
     }
     throw new ApiError(405, "method_not_allowed", "Phương thức không được hỗ trợ cho hạng mục kiểm tra.");
   }
@@ -998,8 +1042,8 @@ async function handleInspections(context: DomainContext, suffixSegments: string[
 
   if (method === "DELETE" && inspectionId) {
     validateId(inspectionId);
-    const deleted = await updateRow(context, "inspections", inspectionId, { deleted_at: new Date().toISOString() });
-    return json({ deleted: true, id: deleted.id });
+    const id = await softDeleteRow(context, "inspections", inspectionId);
+    return json({ deleted: true, id });
   }
 
   throw new ApiError(405, "method_not_allowed", "Phương thức không được hỗ trợ cho kiểm tra.");
@@ -1058,7 +1102,7 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
       return json({ building: rows[0] ?? null });
     }
     if (method === "PUT" || method === "PATCH") {
-      if (!actor.is_system_admin && actor.role !== "owner") {
+      if (!actor.is_system_admin && actor.role !== "owner" && actor.role !== "admin") {
         throw new ApiError(403, "admin_required", "Chỉ tài khoản Admin mới được cập nhật thông tin vận hành và chung cư.");
       }
       const body = await readJson(context.request);
@@ -1085,7 +1129,7 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
   if (resourceName === "audit" && suffixSegments.length === 1) {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed", "Nhật ký chỉ hỗ trợ đọc.");
     const membership = await requireDomainPermission(context, "dashboard", "view");
-    if (membership.role !== "owner" && membership.role !== "admin") {
+    if (membership.role !== "owner" && membership.role !== "admin" && !membership.is_system_admin) {
       throw new ApiError(403, "admin_required", "Nhật ký chỉ dành cho Owner/Admin.");
     }
     const requestedLimit = Number(context.url.searchParams.get("limit") ?? "100");
@@ -1261,7 +1305,7 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
     }
     validateId(itemId);
     const deletedAt = new Date().toISOString();
-    const record = await updateRow(context, definition.table, itemId, { deleted_at: deletedAt });
+    const id = await softDeleteRow(context, definition.table, itemId, deletedAt);
     if (resourceName === "towers") {
       await Promise.all([
         supabaseRest(context.env, context.accessToken, queryPath("apartments", {
@@ -1275,7 +1319,7 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
         }), { method: "PATCH", body: JSON.stringify({ deleted_at: deletedAt }) }),
       ]);
     }
-    return json({ deleted: true, id: record.id });
+    return json({ deleted: true, id });
   }
 
   throw new ApiError(405, "method_not_allowed", "Phương thức này chưa được hỗ trợ cho tài nguyên.");

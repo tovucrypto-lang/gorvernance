@@ -91,6 +91,14 @@ fun AdminSystemScreen(uiState: AppUiState, viewModel: AppViewModel) {
             destination = OverlayDestination.AdminMembers,
         ),
         AdminSystemItem(
+            title = "Chuyển giao quyền Admin",
+            subtitle = "Chuyển toàn bộ quyền quản trị hệ thống cho tài khoản khác (cần xác nhận)",
+            icon = AppIcons.Admin,
+            iconBg = colors.status.warning.subtle,
+            iconTint = colors.status.warning.onSubtle,
+            destination = OverlayDestination.AdminTransfer,
+        ),
+        AdminSystemItem(
             title = "Danh mục & Mẫu kiểm tra",
             subtitle = "Cấu hình danh mục công việc, hệ thống, tài chính và template checklist",
             icon = AppIcons.Category,
@@ -153,6 +161,242 @@ fun AdminSystemScreen(uiState: AppUiState, viewModel: AppViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminTransferScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
+    val wsId = uiState.workspaceId
+    val currentUserId = uiState.me?.user?.id.orEmpty()
+    val scope = rememberCoroutineScope()
+
+    var members by remember(wsId) { mutableStateOf<List<WorkspaceMember>>(emptyList()) }
+    var pendingTransfer by remember(wsId) { mutableStateOf(uiState.activeWorkspace?.pendingAdminTransfer) }
+    var selectedMember by remember(wsId) { mutableStateOf<WorkspaceMember?>(null) }
+    var confirmTransferMember by remember { mutableStateOf<WorkspaceMember?>(null) }
+    var loading by remember(wsId) { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reloadKey by remember { mutableStateOf(0) }
+
+    LaunchedEffect(wsId, reloadKey) {
+        if (wsId.isBlank()) return@LaunchedEffect
+        loading = true
+        error = null
+        try {
+            coroutineScope {
+                val membersDef = async { viewModel.runAuthed { t, a -> a.members(t, wsId) } }
+                val transferDef = async { runCatching { viewModel.runAuthed { t, a -> a.adminTransferStatus(t, wsId) } }.getOrNull() }
+                members = membersDef.await()
+                pendingTransfer = transferDef.await()
+            }
+        } catch (e: Exception) {
+            error = e.message ?: "Không thể tải danh sách thành viên."
+        } finally {
+            loading = false
+        }
+    }
+
+    val candidates = remember(members, currentUserId) {
+        members.filter { it.status == "active" && it.userId != currentUserId }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TopOverlayBar("Chuyển giao quyền Admin", onBack)
+        if (loading || saving) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = BqtTheme.colors.brand.primary,
+                trackColor = BqtTheme.colors.border.default,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(BqtTheme.spacing.space4),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+        ) {
+            ErrorBanner(error) { error = null }
+
+            BqtCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(BqtTheme.radius.mdShape)
+                                .background(BqtTheme.colors.status.warning.subtle),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(AppIcons.Admin, contentDescription = null, tint = BqtTheme.colors.status.warning.onSubtle, modifier = Modifier.size(20.dp))
+                        }
+                        Text("Quy tắc chuyển giao", style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
+                    }
+                    Text(
+                        "Sau khi bạn gửi yêu cầu, tài khoản được chọn sẽ nhận thông báo xác nhận tại Trang chính. Khi họ bấm Đồng ý, toàn bộ quyền Admin cao nhất sẽ được chuyển sang tài khoản đó và tài khoản hiện tại sẽ trở thành Thành viên.",
+                        style = BqtTheme.typography.bodySm,
+                        color = BqtTheme.colors.text.secondary,
+                    )
+                }
+            }
+
+            pendingTransfer?.takeIf { it.status == "pending" }?.let { activeReq ->
+                BqtCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Yêu cầu đang chờ xác nhận", style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
+                            BqtStatusPill("Chờ xác nhận", BqtTone.Warning)
+                        }
+                        Text(
+                            "Đang chờ ${activeReq.toUserName} bấm Đồng ý tại màn hình Trang chính.",
+                            style = BqtTheme.typography.bodyMd,
+                            color = BqtTheme.colors.text.secondary,
+                        )
+                        BqtSecondaryButton(
+                            text = "Thu hồi yêu cầu chuyển giao",
+                            enabled = !saving,
+                            fullWidth = true,
+                            onClick = {
+                                scope.launch {
+                                    saving = true
+                                    error = null
+                                    try {
+                                        viewModel.runAuthed { t, a -> a.cancelAdminTransfer(t, wsId, activeReq.id) }
+                                        viewModel.refreshPendingTransfer()
+                                        reloadKey += 1
+                                        AppToastController.show("Đã thu hồi yêu cầu chuyển giao quyền Admin.")
+                                    } catch (e: Exception) {
+                                        AppToastController.showError(e.message ?: "Không thể thu hồi yêu cầu.")
+                                    } finally {
+                                        saving = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+
+            SectionHeader("Chọn tài khoản nhận quyền Admin (${candidates.size})")
+            if (!loading && candidates.isEmpty()) {
+                EmptyStateCard(
+                    "Chưa có thành viên khả dụng",
+                    "Hãy mời và kích hoạt ít nhất một thành viên khác trong workspace trước khi chuyển giao quyền Admin.",
+                )
+            } else {
+                candidates.forEach { member ->
+                    val isSelected = selectedMember?.userId == member.userId
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(BqtTheme.radius.lgShape)
+                            .clickable(enabled = !saving) { selectedMember = member },
+                        shape = BqtTheme.radius.lgShape,
+                        color = if (isSelected) BqtTheme.colors.brand.primarySubtle else BqtTheme.colors.surface.surface,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else BqtTheme.strokes.card,
+                            color = if (isSelected) BqtTheme.colors.brand.primary else BqtTheme.colors.border.default,
+                        ),
+                        shadowElevation = BqtTheme.elevation.card,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(BqtTheme.spacing.space3),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+                        ) {
+                            MemberAvatar(
+                                avatarUrl = member.avatarUrl,
+                                displayName = member.displayName,
+                                email = member.email,
+                                size = 44.dp,
+                                borderColor = BqtTheme.colors.brand.primarySubtle,
+                                containerColor = BqtTheme.colors.brand.primary,
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space1)) {
+                                Text(member.label, style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space1),
+                                    verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space1),
+                                ) {
+                                    BqtStatusPill(member.resolvedBoardPosition, BqtTone.Brand)
+                                    if (member.apartmentCode.isNotBlank()) {
+                                        BqtStatusPill("Căn ${member.apartmentCode}", BqtTone.Neutral)
+                                    }
+                                }
+                                if (member.email.isNotBlank()) {
+                                    Text(member.email, style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
+                                }
+                            }
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { if (!saving) selectedMember = member },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (candidates.isNotEmpty()) {
+                Spacer(Modifier.height(BqtTheme.spacing.space1))
+                BqtPrimaryButton(
+                    text = "Gửi yêu cầu chuyển giao",
+                    enabled = !saving && selectedMember != null,
+                    loading = saving,
+                    onClick = { confirmTransferMember = selectedMember },
+                )
+            }
+            Spacer(Modifier.height(BqtTheme.spacing.space6))
+        }
+    }
+
+    confirmTransferMember?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!saving) confirmTransferMember = null },
+            title = { Text("Xác nhận chuyển quyền Admin") },
+            text = {
+                Text(
+                    "Gửi yêu cầu chuyển toàn bộ quyền Admin cho ${target.label}?\n\nNgười nhận cần bấm Đồng ý tại Trang chính để hoàn tất chuyển giao.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        confirmTransferMember = null
+                        scope.launch {
+                            saving = true
+                            error = null
+                            try {
+                                viewModel.runAuthed { t, a -> a.requestAdminTransfer(t, wsId, target.userId) }
+                                viewModel.refreshPendingTransfer()
+                                reloadKey += 1
+                                AppToastController.show("Đã gửi yêu cầu chuyển quyền Admin tới ${target.label}.")
+                            } catch (e: Exception) {
+                                AppToastController.showError(e.message ?: "Không thể gửi yêu cầu chuyển quyền Admin.")
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                ) { Text("Gửi yêu cầu") }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { confirmTransferMember = null }) { Text("Hủy") }
+            },
+        )
+    }
+}
+
 @Composable
 private fun AdminSystemSectionCard(item: AdminSystemItem, onClick: () -> Unit) {
     BqtCard(
@@ -206,7 +450,7 @@ fun AccountSettingsScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: 
     val boardPosition = ws?.resolvedBoardPosition?.ifBlank { null }
         ?: currentMember?.resolvedBoardPosition?.ifBlank { null }
         ?: roleLabel(role)
-    val isSystemAdmin = ws?.isSystemAdmin ?: currentMember?.isSystemAdmin ?: false
+    val isSystemAdmin = (ws?.isAdmin ?: false) || (currentMember?.isSystemAdmin == true) || role == "owner" || role == "admin"
 
     val (roleBg, roleFg) = when (boardPosition) {
         "Trưởng ban" -> BrandPrimaryContainer to BrandPrimary
@@ -223,6 +467,7 @@ fun AccountSettingsScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: 
     var feedbackError by remember { mutableStateOf<String?>(null) }
     var feedbackInfo by remember { mutableStateOf<String?>(null) }
     var showAvatarOptions by remember { mutableStateOf(false) }
+    var showEditMyProfile by remember { mutableStateOf(false) }
     var showConfirmPasswordForBio by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
 
@@ -313,6 +558,24 @@ fun AccountSettingsScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: 
                                 if (isSystemAdmin) {
                                     BqtStatusPill("Admin", BqtTone.Warning)
                                 }
+                            }
+                        }
+
+                        Surface(
+                            color = BqtTheme.colors.brand.primarySubtle,
+                            shape = BqtTheme.radius.mdShape,
+                            border = BorderStroke(BqtTheme.strokes.card, BqtTheme.colors.brand.primary.copy(alpha = 0.25f)),
+                        ) {
+                            IconButton(
+                                enabled = !updatingProfile,
+                                onClick = { showEditMyProfile = true },
+                                modifier = Modifier.bqtMinTouchTarget(),
+                            ) {
+                                Icon(
+                                    AppIcons.Edit,
+                                    contentDescription = "Cập nhật thông tin cá nhân",
+                                    tint = BqtTheme.colors.brand.primary,
+                                )
                             }
                         }
                     }
@@ -576,6 +839,127 @@ fun AccountSettingsScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: 
             onDismiss = { showLogoutConfirm = false },
         )
     }
+
+    if (showEditMyProfile) {
+        EditMyProfileBottomSheet(
+            initialName = cleanName,
+            initialPhone = phone,
+            email = email,
+            saving = updatingProfile,
+            onDismiss = { if (!updatingProfile) showEditMyProfile = false },
+            onSave = { nextName, nextPhone ->
+                scope.launch {
+                    updatingProfile = true
+                    feedbackError = null
+                    feedbackInfo = null
+                    try {
+                        viewModel.updateMyProfile(
+                            displayName = nextName.trim(),
+                            phone = nextPhone.trim(),
+                        )
+                        showEditMyProfile = false
+                        AppToastController.show("Đã cập nhật thông tin cá nhân.")
+                    } catch (e: Exception) {
+                        val msg = e.message ?: "Không thể cập nhật thông tin cá nhân."
+                        feedbackError = msg
+                        AppToastController.showError(msg)
+                    } finally {
+                        updatingProfile = false
+                    }
+                }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditMyProfileBottomSheet(
+    initialName: String,
+    initialPhone: String,
+    email: String,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (name: String, phone: String) -> Unit,
+) {
+    var fullName by remember(initialName) { mutableStateOf(initialName) }
+    var phone by remember(initialPhone) { mutableStateOf(initialPhone) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    BqtModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
+                .padding(horizontal = BqtTheme.spacing.space5, vertical = BqtTheme.spacing.space2),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Cập nhật thông tin cá nhân",
+                    style = BqtTheme.typography.titleCard,
+                    color = BqtTheme.colors.text.primary,
+                )
+                IconButton(onClick = onDismiss, enabled = !saving, modifier = Modifier.bqtMinTouchTarget()) {
+                    Icon(AppIcons.Close, contentDescription = "Đóng", tint = BqtTheme.colors.text.secondary)
+                }
+            }
+
+            BqtTextField(
+                value = email.ifBlank { "—" },
+                onValueChange = {},
+                label = "Email (chỉ xem)",
+                readOnly = true,
+                enabled = false,
+                showClearIcon = false,
+                singleLine = true,
+            )
+
+            BqtTextField(
+                value = fullName,
+                onValueChange = { fullName = it },
+                label = "Họ tên *",
+                placeholder = "Nhập họ và tên",
+                singleLine = true,
+            )
+
+            BqtTextField(
+                value = phone,
+                onValueChange = { phone = it },
+                label = "Số điện thoại",
+                placeholder = "09xxxxxxxx",
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                singleLine = true,
+                tabularText = true,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = BqtTheme.spacing.space2, bottom = BqtTheme.spacing.space4),
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+            ) {
+                BqtSecondaryButton(
+                    text = "Hủy",
+                    enabled = !saving,
+                    onClick = onDismiss,
+                    fullWidth = true,
+                    modifier = Modifier.weight(1f),
+                )
+                BqtPrimaryButton(
+                    text = "Lưu",
+                    enabled = !saving && fullName.trim().isNotEmpty(),
+                    loading = saving,
+                    onClick = { onSave(fullName.trim(), phone.trim()) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
 }
 
 /**
@@ -603,7 +987,7 @@ fun HomeWallpaperSettingsScreen(uiState: AppUiState, viewModel: AppViewModel, on
     val boardPosition = ws?.resolvedBoardPosition?.ifBlank { null }
         ?: currentMember?.resolvedBoardPosition?.ifBlank { null }
         ?: roleLabel(ws?.role.orEmpty())
-    val buildingName = ws?.name?.ifBlank { null } ?: "Chung cư BQT"
+    val buildingName = ws?.name?.ifBlank { null } ?: BqtTheme.brand.defaultBuildingLabel
 
     DisposableEffect(Unit) {
         onDispose {
@@ -1342,11 +1726,21 @@ fun AdminBuildingInfoScreen(uiState: AppUiState, viewModel: AppViewModel, onBack
                 onClick = {
                     val trimmedCodes = towerDrafts.map { it.code.trim() }
                     if (trimmedCodes.any { it.isBlank() }) {
-                        error = "Vui lòng nhập tên tòa cho tất cả các tòa."
+                        val msg = "Vui lòng nhập tên tòa cho tất cả các tòa."
+                        error = msg
+                        AppToastController.showError(msg)
+                        return@BqtPrimaryButton
+                    }
+                    if (trimmedCodes.any { it.length > 40 }) {
+                        val msg = "Tên tòa tối đa 40 ký tự."
+                        error = msg
+                        AppToastController.showError(msg)
                         return@BqtPrimaryButton
                     }
                     if (trimmedCodes.map { it.lowercase() }.distinct().size != trimmedCodes.size) {
-                        error = "Tên các tòa không được trùng nhau."
+                        val msg = "Tên các tòa không được trùng nhau."
+                        error = msg
+                        AppToastController.showError(msg)
                         return@BqtPrimaryButton
                     }
                     scope.launch {
@@ -1354,8 +1748,8 @@ fun AdminBuildingInfoScreen(uiState: AppUiState, viewModel: AppViewModel, onBack
                         error = null
                         info = null
                         try {
-                            val maxAptFloors = towerDrafts.mapNotNull { it.apartmentFloors.toIntOrNull() }.maxOrNull()
-                            val maxBasementFloors = towerDrafts.mapNotNull { it.basementFloors.toIntOrNull() }.maxOrNull()
+                            val maxAptFloors = towerDrafts.mapNotNull { it.apartmentFloors.toIntOrNull() }.maxOrNull()?.coerceIn(0, 99)
+                            val maxBasementFloors = towerDrafts.mapNotNull { it.basementFloors.toIntOrNull() }.maxOrNull()?.coerceIn(0, 20)
                             val payload = JSONObject()
                                 .put("name", name.trim())
                                 .put("address", address.trim())
@@ -1368,15 +1762,18 @@ fun AdminBuildingInfoScreen(uiState: AppUiState, viewModel: AppViewModel, onBack
                             viewModel.runAuthed { t, a ->
                                 val updatedBuilding = a.updateBuilding(t, wsId, currentProfile?.updatedAt, payload)
                                 currentProfile = updatedBuilding
+                                val remainingRemovals = removedTowers.toMutableList()
                                 removedTowers.forEach { (id, updatedAt) ->
                                     a.deleteTower(t, wsId, id, updatedAt)
+                                    remainingRemovals.removeAll { it.first == id }
+                                    removedTowers = remainingRemovals.toList()
                                 }
                                 towerDrafts.forEach { draft ->
-                                    val srv = draft.serviceFloors.toIntOrNull() ?: 0
-                                    val apt = draft.apartmentFloors.toIntOrNull() ?: 0
-                                    val bas = draft.basementFloors.toIntOrNull() ?: 0
-                                    val perFloor = draft.apartmentsPerFloor.toIntOrNull() ?: 0
-                                    val tot = (srv + apt).coerceAtLeast(1)
+                                    val srv = (draft.serviceFloors.toIntOrNull() ?: 0).coerceIn(0, 99)
+                                    val apt = (draft.apartmentFloors.toIntOrNull() ?: 0).coerceIn(0, 99)
+                                    val bas = (draft.basementFloors.toIntOrNull() ?: 0).coerceIn(0, 20)
+                                    val perFloor = (draft.apartmentsPerFloor.toIntOrNull() ?: 0).coerceIn(0, 99)
+                                    val tot = (srv + apt).coerceIn(1, 99)
                                     val tPayload = JSONObject()
                                         .put("code", draft.code.trim())
                                         .put("service_floors", srv)
@@ -1384,17 +1781,30 @@ fun AdminBuildingInfoScreen(uiState: AppUiState, viewModel: AppViewModel, onBack
                                         .put("basement_floors", bas)
                                         .put("apartments_per_floor", perFloor)
                                         .put("total_floors", tot)
-                                    if (draft.existingId != null) {
+                                    val savedTower = if (draft.existingId != null) {
                                         a.updateTower(t, wsId, draft.existingId, draft.updatedAt, tPayload)
                                     } else {
                                         a.createTower(t, wsId, tPayload)
+                                    }
+                                    towerDrafts = towerDrafts.map { cur ->
+                                        if (cur.localKey == draft.localKey) {
+                                            cur.copy(
+                                                existingId = savedTower.id,
+                                                updatedAt = savedTower.updatedAt,
+                                                code = savedTower.code,
+                                            )
+                                        } else {
+                                            cur
+                                        }
                                     }
                                 }
                             }
                             info = "Đã lưu thông tin chung cư và vận hành."
                             reloadKey += 1
                         } catch (e: Exception) {
-                            error = e.message ?: "Không thể lưu thông tin chung cư."
+                            val msg = e.message ?: "Không thể lưu thông tin chung cư."
+                            error = msg
+                            AppToastController.showError(msg)
                         } finally {
                             saving = false
                         }
@@ -1479,7 +1889,7 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
     BackHandler(onBack = onBack)
     val wsId = uiState.workspaceId
     val actorRole = uiState.activeWorkspace?.role.orEmpty()
-    val isActorAdmin = actorRole == "owner" || uiState.activeWorkspace?.isSystemAdmin == true
+    val isActorAdmin = uiState.activeWorkspace?.isAdmin == true
     val scope = rememberCoroutineScope()
 
     var members by remember(wsId) { mutableStateOf<List<WorkspaceMember>>(emptyList()) }
@@ -1585,7 +1995,7 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
 
             SectionHeader("Danh sách thành viên (${members.size})")
             members.forEach { member ->
-                val canEditMember = isActorAdmin || (member.role != "owner" && (member.role != "admin" || actorRole == "owner"))
+                val canEditMember = isActorAdmin
                 BqtCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
                         Row(
@@ -1617,7 +2027,7 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
                                         text = member.resolvedBoardPosition,
                                         tone = if (member.status == "active") BqtTone.Brand else BqtTone.Danger,
                                     )
-                                    if (member.isSystemAdmin) {
+                                    if (member.isSystemAdmin || member.role == "owner" || member.role == "admin") {
                                         BqtStatusPill("Admin", BqtTone.Warning)
                                     }
                                     val accessBadge = when (member.role) {
@@ -1677,7 +2087,7 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
             apartmentSuggestions = apartmentCodes,
             saving = saving,
             onDismiss = { editingMember = null },
-            onSave = { nextRole, nextStatus, nextPos, makeAdmin, nextApt, nextPhone ->
+            onSave = { nextRole, nextStatus, nextPos, makeAdmin, nextApt, nextPhone, nextFullName ->
                 editingMember = null
                 scope.launch {
                     saving = true
@@ -1694,12 +2104,15 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
                                 isSystemAdmin = if (makeAdmin && !target.isSystemAdmin) true else null,
                                 apartmentCode = nextApt.takeIf { it != target.apartmentCode },
                                 phone = nextPhone.takeIf { it != target.phone },
+                                fullName = nextFullName.takeIf { it.isNotBlank() && it != target.displayName },
                             )
                         }
-                        if ((makeAdmin && !target.isSystemAdmin) || (target.userId == uiState.me?.user?.id && nextPhone != target.phone)) {
+                        if ((makeAdmin && !target.isSystemAdmin) ||
+                            (target.userId == uiState.me?.user?.id && (nextPhone != target.phone || nextFullName != target.displayName))
+                        ) {
                             viewModel.loadProfile()
                         }
-                        info = "Đã cập nhật thông tin ${target.label}."
+                        info = "Đã cập nhật thông tin ${nextFullName.ifBlank { target.label }}."
                         reloadKey += 1
                     } catch (e: Exception) {
                         error = e.message ?: "Không thể cập nhật thành viên."
@@ -1742,8 +2155,9 @@ private fun MemberEditBottomSheet(
     apartmentSuggestions: List<String>,
     saving: Boolean,
     onDismiss: () -> Unit,
-    onSave: (role: String, status: String, boardPosition: String, makeAdmin: Boolean, apartmentCode: String, phone: String) -> Unit,
+    onSave: (role: String, status: String, boardPosition: String, makeAdmin: Boolean, apartmentCode: String, phone: String, fullName: String) -> Unit,
 ) {
+    var fullName by remember(member.userId) { mutableStateOf(member.displayName) }
     var role by remember(member.userId) { mutableStateOf(member.role) }
     var status by remember(member.userId) { mutableStateOf(member.status) }
     var boardPosition by remember(member.userId) { mutableStateOf(member.resolvedBoardPosition) }
@@ -1790,7 +2204,7 @@ private fun MemberEditBottomSheet(
                                 text = member.resolvedBoardPosition,
                                 tone = if (member.status == "active") BqtTone.Brand else BqtTone.Danger,
                             )
-                            if (member.isSystemAdmin) {
+                            if (member.isSystemAdmin || member.role == "owner" || member.role == "admin") {
                                 BqtStatusPill("Admin", BqtTone.Warning)
                             }
                         }
@@ -1799,6 +2213,16 @@ private fun MemberEditBottomSheet(
                 IconButton(onClick = onDismiss, modifier = Modifier.bqtMinTouchTarget()) {
                     Icon(AppIcons.Close, contentDescription = "Đóng", tint = BqtTheme.colors.text.secondary)
                 }
+            }
+
+            if (isActorAdmin) {
+                BqtTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = "Họ tên",
+                    placeholder = "Nhập họ và tên thành viên",
+                    singleLine = true,
+                )
             }
 
             BqtTextField(
@@ -1845,28 +2269,12 @@ private fun MemberEditBottomSheet(
                         )
                     }
                 }
-
-                if (!member.isSystemAdmin && member.status == "active") {
-                    BqtSubtleBox {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f).padding(end = BqtTheme.spacing.space2)) {
-                                Text("Chuyển quyền Admin hệ thống", style = BqtTheme.typography.bodyMd, fontWeight = FontWeight.Medium, color = BqtTheme.colors.text.primary)
-                                Text("Chỉ áp dụng cho 1 tài khoản duy nhất", style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
-                            }
-                            Switch(checked = transferAdmin, onCheckedChange = { transferAdmin = it })
-                        }
-                    }
-                }
             }
 
-            if (member.role != "owner" && (member.role != "admin" || actorRole == "owner")) {
+            if (member.role != "owner" && isActorAdmin) {
                 Text("Vai trò thao tác", style = BqtTheme.typography.titleGroup, color = BqtTheme.colors.text.secondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2), verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
-                    listOf("editor" to "Quyền chỉnh sửa", "viewer" to "Quyền xem").forEach { (r, lbl) ->
+                    listOf("admin" to "Quản trị (Toàn quyền)", "editor" to "Quyền chỉnh sửa", "viewer" to "Quyền xem").forEach { (r, lbl) ->
                         BqtFilterChip(
                             selected = role == r,
                             onClick = { role = r },
@@ -1905,7 +2313,7 @@ private fun MemberEditBottomSheet(
                     text = "Cập nhật",
                     enabled = !saving,
                     loading = saving,
-                    onClick = { onSave(role, status, boardPosition, transferAdmin, apartmentCode.trim(), phone.trim()) },
+                    onClick = { onSave(role, status, boardPosition, transferAdmin, apartmentCode.trim(), phone.trim(), fullName.trim()) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1919,12 +2327,13 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
     BackHandler(onBack = onBack)
     val wsId = uiState.workspaceId
     val actorRole = uiState.activeWorkspace?.role.orEmpty()
-    val isActorSystemAdmin = actorRole == "owner" || uiState.activeWorkspace?.isSystemAdmin == true
+    val isActorSystemAdmin = uiState.activeWorkspace?.isAdmin == true
     val scope = rememberCoroutineScope()
 
     var invitations by remember(wsId) { mutableStateOf<List<WorkspaceInvite>>(emptyList()) }
     var apartmentCodes by remember(wsId) { mutableStateOf<List<String>>(emptyList()) }
     var roleOptions by remember(wsId) { mutableStateOf(DEFAULT_PERMISSION_ROLES) }
+    var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var apartmentCode by remember { mutableStateOf("") }
@@ -1988,6 +2397,13 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
             BqtCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
                     Text("Tạo lời mời", style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
+                    BqtTextField(
+                        value = fullName,
+                        onValueChange = { fullName = it; error = null },
+                        label = "Họ tên",
+                        placeholder = "Nguyễn Văn A",
+                        singleLine = true,
+                    )
                     BqtTextField(
                         value = email,
                         onValueChange = { email = it; error = null },
@@ -2058,8 +2474,10 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
                                             email = cleanEmail,
                                             phone = phone.trim(),
                                             apartmentCode = apartmentCode.trim(),
+                                            fullName = fullName.trim(),
                                         )
                                     }
+                                    fullName = ""
                                     email = ""
                                     phone = ""
                                     apartmentCode = ""
@@ -2093,7 +2511,7 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = inv.email.ifBlank { roleLabel(inv.role) },
+                                    text = inv.fullName.ifBlank { inv.email.ifBlank { roleLabel(inv.role) } },
                                     style = BqtTheme.typography.titleCard,
                                     color = BqtTheme.colors.text.primary,
                                     maxLines = 1,
@@ -2112,6 +2530,9 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
                                 ) {
+                                    if (inv.fullName.isNotBlank() && inv.email.isNotBlank()) {
+                                        MemberContactRow("Email", inv.email)
+                                    }
                                     MemberContactRow("Số điện thoại", inv.phone.ifBlank { "Chưa cập nhật" })
                                     MemberContactRow("Căn hộ", inv.apartmentCode.ifBlank { "Chưa chọn" })
                                     MemberContactRow(

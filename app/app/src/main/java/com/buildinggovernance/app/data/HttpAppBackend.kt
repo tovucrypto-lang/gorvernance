@@ -133,6 +133,7 @@ class HttpAppBackend : AppBackend {
         isSystemAdmin: Boolean?,
         apartmentCode: String?,
         phone: String?,
+        fullName: String?,
     ) {
         val body = JSONObject()
         role?.let { body.put("role", it) }
@@ -141,6 +142,7 @@ class HttpAppBackend : AppBackend {
         isSystemAdmin?.let { body.put("isSystemAdmin", it) }
         apartmentCode?.let { body.put("apartmentCode", it) }
         phone?.let { body.put("phone", it) }
+        fullName?.let { body.put("fullName", it) }
         requestJson(
             url = workspaceUrl(workspaceId, "members/${Uri.encode(userId)}"),
             method = "PATCH",
@@ -174,8 +176,10 @@ class HttpAppBackend : AppBackend {
         email: String,
         phone: String,
         apartmentCode: String,
+        fullName: String,
     ): String {
         val body = JSONObject().put("role", role).put("expiresInDays", expiresInDays)
+        if (fullName.isNotBlank()) body.put("fullName", fullName.trim())
         if (email.isNotBlank()) body.put("email", email.trim().lowercase())
         if (phone.isNotBlank()) body.put("phone", phone.trim())
         if (apartmentCode.isNotBlank()) body.put("apartmentCode", apartmentCode.trim())
@@ -192,6 +196,40 @@ class HttpAppBackend : AppBackend {
             url = workspaceUrl(workspaceId, "invitations/${Uri.encode(invitationId)}"),
             method = "PATCH",
             body = JSONObject().put("status", "revoked").toString(),
+            headers = authHeader(accessToken),
+        )
+    }
+
+    override fun adminTransferStatus(accessToken: String, workspaceId: String): AdminTransferRequest? {
+        val pending = requestJson(workspaceUrl(workspaceId, "admin-transfer"), "GET", headers = authHeader(accessToken))
+            .optJSONObject("pending")
+        return pending?.let(JsonMappers::parseAdminTransfer)
+    }
+
+    override fun requestAdminTransfer(accessToken: String, workspaceId: String, targetUserId: String): AdminTransferRequest {
+        val res = requestJson(
+            url = workspaceUrl(workspaceId, "admin-transfer"),
+            method = "POST",
+            body = JSONObject().put("targetUserId", targetUserId).toString(),
+            headers = authHeader(accessToken),
+        )
+        return JsonMappers.parseAdminTransfer(res.optJSONObject("request") ?: JSONObject())
+    }
+
+    override fun respondAdminTransfer(accessToken: String, workspaceId: String, requestId: String, accept: Boolean) {
+        val action = if (accept) "accept" else "reject"
+        requestJson(
+            url = workspaceUrl(workspaceId, "admin-transfer/${Uri.encode(requestId)}/$action"),
+            method = "POST",
+            body = JSONObject().toString(),
+            headers = authHeader(accessToken),
+        )
+    }
+
+    override fun cancelAdminTransfer(accessToken: String, workspaceId: String, requestId: String) {
+        requestJson(
+            url = workspaceUrl(workspaceId, "admin-transfer/${Uri.encode(requestId)}"),
+            method = "DELETE",
             headers = authHeader(accessToken),
         )
     }
