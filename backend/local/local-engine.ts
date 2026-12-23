@@ -1048,12 +1048,19 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     if (!member) return false;
     if (member.role === "owner" || member.role === "admin" || Boolean(member.is_system_admin)) return true;
     const pos = typeof member.board_position === "string" ? member.board_position.trim() : "";
-    const isCustom = Boolean(pos && !["Trưởng ban", "Phó ban", "Thành viên"].includes(pos));
-    const candidates = isCustom
-      ? [pos]
-      : member.role === "viewer"
-        ? ["viewer"]
-        : ["Thành viên", "editor"];
+    const hasSpecificRoleRules = Boolean(pos && db.role_permissions.some((rp) => rp.workspace_id === wsId && rp.role === pos));
+    const candidates =
+      pos === "Thành viên"
+        ? (member.role === "viewer" ? ["Thành viên", "viewer"] : ["Thành viên", "editor"])
+        : hasSpecificRoleRules
+          ? [pos]
+          : pos === "Trưởng ban"
+            ? ["Trưởng ban", "owner"]
+            : pos === "Phó ban"
+              ? ["Phó ban", "admin"]
+              : member.role === "viewer"
+                ? ["viewer"]
+                : ["Thành viên", "editor"];
     const matching = db.role_permissions
       .filter((rp) => rp.workspace_id === wsId && candidates.includes(String(rp.role)) && rp.module === mod && rp.action === act)
       .sort((a, b) => {
@@ -1537,15 +1544,52 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
       }
     }
 
+    if (p === "/auth/v1/admin/users" && request.method === "POST") {
+      try {
+        const auth = resolveSession(request.headers.get("authorization"));
+        if (!auth.isServiceRole) return jsonRes({ msg: "Service role required" }, 403);
+        const body = await request.json() as {
+          email?: string;
+          password?: string;
+          user_metadata?: Record<string, unknown>;
+        };
+        const email = String(body.email ?? "").trim().toLowerCase();
+        const password = String(body.password ?? "");
+        if (!email || password.length < 6) {
+          return jsonRes({ msg: "Email và mật khẩu (tối thiểu 6 ký tự) là bắt buộc." }, 422);
+        }
+        if (db.auth_users.some((u) => u.email === email)) {
+          return jsonRes({ msg: "User already registered" }, 422);
+        }
+        const meta = body.user_metadata ?? {};
+        const id = seedAuthUser(
+          email,
+          password,
+          typeof meta.full_name === "string" && meta.full_name.trim() ? meta.full_name.trim() : email.split("@")[0],
+          typeof meta.phone === "string" ? meta.phone.trim() : "",
+        );
+        const created = db.auth_users.find((u) => u.id === id)!;
+        return jsonRes(serializeAuthUser(created), 200);
+      } catch {
+        return jsonRes({ msg: "Unauthorized" }, 401);
+      }
+    }
+
     const adminUserMatch = p.match(/^\/auth\/v1\/admin\/users\/([^/]+)$/);
     if (adminUserMatch) {
       try {
         const auth = resolveSession(request.headers.get("authorization"));
         if (!auth.isServiceRole) return jsonRes({ msg: "Service role required" }, 403);
-        const target = db.auth_users.find((u) => u.id === decodeURIComponent(adminUserMatch[1]));
-        if (!target) return jsonRes({ msg: "User not found" }, 404);
+        const targetIdx = db.auth_users.findIndex((u) => u.id === decodeURIComponent(adminUserMatch[1]));
+        if (targetIdx === -1) return jsonRes({ msg: "User not found" }, 404);
+        const target = db.auth_users[targetIdx];
         if (request.method === "GET") {
           return jsonRes(serializeAuthUser(target));
+        }
+        if (request.method === "DELETE") {
+          db.auth_users.splice(targetIdx, 1);
+          persist();
+          return jsonRes({}, 200);
         }
         if (request.method === "PUT") {
           const body = await request.json() as { user_metadata?: Record<string, unknown> };
@@ -1689,12 +1733,68 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
                 board_position: m.board_position ?? fallbackPos,
                 is_system_admin: m.is_system_admin ?? (m.role === "owner"),
                 status: m.status,
+                pending_connection: Boolean(m.pending_connection),
                 joined_at: m.joined_at,
                 invited_by: m.invited_by,
                 apartment_code: String(m.apartment_code ?? ""),
               };
             });
           return jsonRes(rows);
+        }
+        if (fn === "provision_workspace_member") {
+          if (!auth.isServiceRole) return jsonRes({ message: "Service role required" }, 403);
+          const wsId = String(body.p_workspace_id);
+          const userId = String(body.p_user_id);
+          const invitedBy = String(body.p_invited_by);
+          const rawPos = String(body.p_role_name ?? "Thành viên").trim() || "Thành viên";
+          const lowerPos = rawPos.toLowerCase();
+          if (lowerPos === "owner") return jsonRes({ message: "Cannot create owner" }, 409);
+          if (db.workspace_members.some((m) => m.user_id === userId)) return jsonRes({ message: "Already in workspace" }, 409);
+          let mappedRole = "editor";
+          let resolvedPos = rawPos;
+          if (lowerPos === "viewer" || lowerPos === "chỉ xem") {
+            mappedRole = "viewer";
+            if (lowerPos === "viewer") resolvedPos = "Thành viên";
+          } else if (lowerPos === "editor") {
+            resolvedPos = "Thành viên";
+          } else if (lowerPos === "admin") {
+            resolvedPos = "Phó ban";
+          }
+          db.workspace_members.push({
+            workspace_id: wsId,
+            user_id: userId,
+            role: mappedRole,
+            board_position: resolvedPos,
+            is_system_admin: false,
+            status: "active",
+            pending_connection: true,
+            invited_by: invitedBy,
+            apartment_code: String(body.p_apartment_code ?? "").trim(),
+            joined_at: nowIso(),
+            updated_at: nowIso(),
+          });
+          persist();
+          return jsonRes({
+            workspace_id: wsId,
+            user_id: userId,
+            role: mappedRole,
+            board_position: resolvedPos,
+            is_system_admin: false,
+            pending_connection: true,
+          });
+        }
+        if (fn === "clear_my_pending_connection") {
+          if (!auth.user) return jsonRes(false);
+          let changed = false;
+          for (const m of db.workspace_members) {
+            if (m.user_id === auth.user.id && Boolean(m.pending_connection)) {
+              m.pending_connection = false;
+              m.updated_at = nowIso();
+              changed = true;
+            }
+          }
+          if (changed) persist();
+          return jsonRes(changed);
         }
         if (fn === "transfer_system_admin") {
           if (!auth.isServiceRole) return jsonRes({ message: "Service role required" }, 403);

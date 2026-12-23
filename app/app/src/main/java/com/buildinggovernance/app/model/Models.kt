@@ -98,6 +98,7 @@ data class WorkspaceMember(
     val avatarUrl: String = "",
     val boardPosition: String = "",
     val isSystemAdmin: Boolean = false,
+    val pendingConnection: Boolean = false,
     val apartmentCode: String = "",
 ) {
     val label: String get() = displayName.ifBlank { email.ifBlank { userId.take(8) + "…" } }

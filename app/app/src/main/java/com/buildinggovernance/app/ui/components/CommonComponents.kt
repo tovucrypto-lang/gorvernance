@@ -55,11 +55,13 @@ import com.buildinggovernance.app.model.TaskItem
 import com.buildinggovernance.app.ui.designsystem.components.BqtButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtButtonVariant
 import com.buildinggovernance.app.ui.designsystem.components.BqtCard
+import com.buildinggovernance.app.ui.designsystem.components.BqtEmptyState
 import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtSmallActionButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
 import com.buildinggovernance.app.ui.designsystem.components.BqtTone
+import com.buildinggovernance.app.ui.designsystem.components.DEFAULT_EMPTY_STATE_MESSAGE
 import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
@@ -292,6 +294,7 @@ fun auditEventLabel(eventType: String): String = when {
     eventType == "backup.restored" -> "Khôi phục từ bản sao lưu"
     eventType.startsWith("backup.") || eventType.startsWith("backups.") -> "Sao lưu / Khôi phục dữ liệu"
     eventType.startsWith("invitations.") -> "Quản lý lời mời thành viên"
+    eventType == "members.create" -> "Tạo tài khoản thành viên mới"
     eventType == "workspace.owner_bootstrapped" -> "Khởi tạo workspace"
     else -> eventType
 }
@@ -1032,12 +1035,17 @@ fun LocalTestModeBanner(isSandbox: Boolean) {
     }
 }
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
-fun EmptyStateCard(title: String, hint: String) {
-    BqtCard(modifier = Modifier.padding(vertical = 6.dp)) {
-        Text(title, style = BqtTheme.typography.titleGroup, color = BqtTheme.colors.text.primary)
-        Text(hint, style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
-    }
+fun EmptyStateCard(
+    title: String = "",
+    hint: String = "",
+    modifier: Modifier = Modifier,
+) {
+    BqtEmptyState(
+        message = DEFAULT_EMPTY_STATE_MESSAGE,
+        modifier = modifier,
+    )
 }
 
 @Composable

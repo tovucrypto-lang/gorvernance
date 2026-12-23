@@ -249,3 +249,60 @@ export async function supabaseAdminUpdateUserMetadata(
     throw new ApiError(502, "auth_admin_update_failed", "Không thể cập nhật thông tin tài khoản.");
   }
 }
+
+export async function supabaseAdminCreateUser(
+  env: Env,
+  input: { email: string; password: string; fullName?: string; phone?: string },
+): Promise<{ id: string; email: string }> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new ApiError(503, "privileged_backend_not_configured", "Backend chưa cấu hình tác vụ quản trị an toàn.");
+  }
+  const userMetadata: Record<string, string> = {};
+  if (input.fullName?.trim()) userMetadata.full_name = input.fullName.trim();
+  if (input.phone?.trim()) userMetadata.phone = input.phone.trim();
+
+  const res = await doFetch(env, `${env.SUPABASE_URL}/auth/v1/admin/users`, {
+    method: "POST",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      email: input.email,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: userMetadata,
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    let rawMsg = "";
+    try {
+      const parsed = JSON.parse(errText) as { msg?: string; message?: string; error_code?: string };
+      rawMsg = (parsed.msg ?? parsed.message ?? parsed.error_code ?? "").toLowerCase();
+    } catch {
+      rawMsg = errText.toLowerCase();
+    }
+    if (res.status === 422 || res.status === 409 || rawMsg.includes("already") || rawMsg.includes("exists") || rawMsg.includes("registered")) {
+      throw new ApiError(409, "email_already_exists", `Email ${input.email} đã được đăng ký tài khoản.`);
+    }
+    throw new ApiError(502, "auth_admin_create_failed", "Không thể tạo tài khoản đăng nhập cho thành viên mới.");
+  }
+  const created = (await res.json()) as { id?: string; email?: string };
+  if (!created.id) {
+    throw new ApiError(502, "auth_admin_create_failed", "Supabase Auth không trả về mã tài khoản hợp lệ.");
+  }
+  return { id: created.id, email: created.email ?? input.email };
+}
+
+export async function supabaseAdminDeleteUser(env: Env, userId: string): Promise<void> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) return;
+  await doFetch(env, `${env.SUPABASE_URL}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+      authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+    },
+  }).catch(() => undefined);
+}

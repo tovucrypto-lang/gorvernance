@@ -487,11 +487,16 @@ async function softDeleteRow(
 }
 
 async function enrichApartments(context: DomainContext, apartments: Array<Record<string, unknown>>) {
+  const cleanOverrideText = (val: unknown): string | null => {
+    if (typeof val !== "string") return null;
+    const trimmed = val.trim();
+    return trimmed ? trimmed : null;
+  };
   const stackIds = [...new Set(apartments.map((apartment) => apartment.stack_id).filter((id): id is string => typeof id === "string"))];
   if (stackIds.length === 0) {
     return apartments.map((apartment) => ({
       ...apartment,
-      effective_apartment_type: apartment.apartment_type_override ?? null,
+      effective_apartment_type: cleanOverrideText(apartment.apartment_type_override),
       effective_bathroom_count: apartment.bathroom_count_override ?? null,
       effective_area_sqm: apartment.area_sqm_override ?? null,
     }));
@@ -502,9 +507,10 @@ async function enrichApartments(context: DomainContext, apartments: Array<Record
   const byId = new Map(stacks.map((stack) => [stack.id, stack]));
   return apartments.map((apartment) => {
     const stack = byId.get(apartment.stack_id);
+    const cleanStackType = cleanOverrideText(stack?.apartment_type);
     return {
       ...apartment,
-      effective_apartment_type: apartment.apartment_type_override ?? stack?.apartment_type ?? null,
+      effective_apartment_type: cleanOverrideText(apartment.apartment_type_override) ?? cleanStackType ?? null,
       effective_bathroom_count: apartment.bathroom_count_override ?? stack?.bathroom_count ?? null,
       effective_area_sqm: apartment.area_sqm_override ?? stack?.area_sqm ?? null,
     };

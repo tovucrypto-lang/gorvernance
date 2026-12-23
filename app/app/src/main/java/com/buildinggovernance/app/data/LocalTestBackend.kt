@@ -43,6 +43,7 @@ object LocalTestBackend : AppBackend {
         val joinedAt: String,
         var boardPosition: String = "Thành viên",
         var isSystemAdmin: Boolean = false,
+        var pendingConnection: Boolean = false,
         var apartmentCode: String = "",
     )
 
@@ -761,6 +762,9 @@ object LocalTestBackend : AppBackend {
     override fun me(accessToken: String): MeResponse {
         val u = actor(accessToken)
         val m = membersList.firstOrNull { it.userId == u.id && it.status == "active" }
+        if (m != null && m.pendingConnection) {
+            m.pendingConnection = false
+        }
         val workspaces = if (m == null) emptyList() else {
             val perms = if (m.isSystemAdmin || m.role == "owner" || m.role == "admin") {
                 PERMISSION_MODULES.flatMap { mod ->
@@ -836,9 +840,76 @@ object LocalTestBackend : AppBackend {
                 avatarUrl = acc?.avatarUrl.orEmpty(),
                 boardPosition = m.boardPosition,
                 isSystemAdmin = m.isSystemAdmin,
+                pendingConnection = m.pendingConnection,
                 apartmentCode = m.apartmentCode,
             )
         }
+    }
+
+    @Synchronized
+    override fun createMemberAccount(
+        accessToken: String,
+        workspaceId: String,
+        email: String,
+        password: String,
+        role: String,
+        fullName: String,
+        phone: String,
+        apartmentCode: String,
+    ): WorkspaceMember {
+        checkWorkspace(workspaceId)
+        val (u, _) = requireAdminUser(accessToken)
+        val cleanEmail = email.trim().lowercase()
+        if (cleanEmail.isBlank()) throw BackendFailure(400, "Vui lòng nhập email.")
+        if (password.length < 6) throw BackendFailure(422, "Mật khẩu mặc định cần từ 6 ký tự trở lên.")
+        val rawRole = role.trim()
+        if (rawRole.equals("owner", ignoreCase = true)) throw BackendFailure(403, "Không thể tạo trực tiếp vai trò Owner.")
+        if (accounts.any { it.email.equals(cleanEmail, ignoreCase = true) }) {
+            throw BackendFailure(409, "Email $cleanEmail đã được đăng ký tài khoản.")
+        }
+        val cleanName = fullName.trim()
+        val cleanPhone = phone.trim()
+        val cleanApt = apartmentCode.trim()
+        val newUserId = uuid()
+        val acc = Account(
+            id = newUserId,
+            email = cleanEmail,
+            password = password,
+            displayName = cleanName.ifBlank { cleanEmail.substringBefore("@") },
+            phone = cleanPhone,
+        )
+        accounts += acc
+        val mappedRole = if (rawRole.equals("viewer", ignoreCase = true) || rawRole.equals("Chỉ xem", ignoreCase = true)) {
+            "viewer"
+        } else {
+            "editor"
+        }
+        val memberRow = MemberRow(
+            userId = newUserId,
+            role = mappedRole,
+            status = "active",
+            joinedAt = nowTs(),
+            boardPosition = rawRole.ifBlank { "Thành viên" },
+            isSystemAdmin = false,
+            pendingConnection = true,
+            apartmentCode = cleanApt,
+        )
+        membersList += memberRow
+        logAudit(u, "members.create", "workspace_members", newUserId)
+        return WorkspaceMember(
+            userId = acc.id,
+            email = acc.email,
+            displayName = acc.displayName,
+            role = memberRow.role,
+            status = memberRow.status,
+            joinedAt = memberRow.joinedAt,
+            phone = acc.phone,
+            avatarUrl = acc.avatarUrl.orEmpty(),
+            boardPosition = memberRow.boardPosition,
+            isSystemAdmin = false,
+            pendingConnection = true,
+            apartmentCode = memberRow.apartmentCode,
+        )
     }
 
     @Synchronized
@@ -857,6 +928,7 @@ object LocalTestBackend : AppBackend {
                 avatarUrl = acc?.avatarUrl.orEmpty(),
                 boardPosition = m.boardPosition,
                 isSystemAdmin = m.isSystemAdmin,
+                pendingConnection = m.pendingConnection,
                 apartmentCode = m.apartmentCode,
             )
         }
@@ -1536,11 +1608,13 @@ object LocalTestBackend : AppBackend {
         if ((nextStatus == "owner_occupied" || nextStatus == "rented") && (nextName.isBlank() || nextPhone.isBlank())) {
             throw BackendFailure(422, "Căn hộ đang ở cần tên và SĐT liên hệ.")
         }
-        val stack = stacksList.firstOrNull { it.id == cur.stackId }
+        val nextStackId = if (payload.has("stack_id")) payload.str("stack_id").ifBlank { cur.stackId } else cur.stackId
+        val stack = stacksList.firstOrNull { it.id == nextStackId }
         val ovType = if (payload.has("apartment_type_override")) payload.str("apartment_type_override") else cur.apartmentTypeOverride
         val ovBathrooms = if (payload.has("bathroom_count_override")) payload.optIntOrNull("bathroom_count_override") else cur.bathroomCountOverride
         val ovArea = if (payload.has("area_sqm_override")) payload.optDoubleOrNull("area_sqm_override") else cur.areaSqmOverride
         val next = cur.copy(
+            stackId = nextStackId,
             status = nextStatus,
             apartmentTypeOverride = ovType,
             bathroomCountOverride = ovBathrooms,

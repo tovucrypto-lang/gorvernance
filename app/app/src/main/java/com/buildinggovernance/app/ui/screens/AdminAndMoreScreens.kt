@@ -27,6 +27,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,7 @@ import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
 import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import com.buildinggovernance.app.ui.theme.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -190,6 +195,7 @@ fun AdminTransferScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: ()
                 pendingTransfer = transferDef.await()
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             error = e.message ?: "Không thể tải danh sách thành viên."
         } finally {
             loading = false
@@ -1901,6 +1907,22 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
+    var hasStartedOnce by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                if (hasStartedOnce) {
+                    reloadKey += 1
+                } else {
+                    hasStartedOnce = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     LaunchedEffect(wsId, reloadKey) {
         if (wsId.isBlank()) return@LaunchedEffect
@@ -1927,6 +1949,7 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
                 roleOptions = permDef.await()
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             error = e.message ?: "Không thể tải danh sách thành viên."
         } finally {
             loading = false
@@ -1994,7 +2017,10 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
             }
 
             SectionHeader("Danh sách thành viên (${members.size})")
-            members.forEach { member ->
+            if (!loading && members.isEmpty()) {
+                EmptyStateCard()
+            } else {
+                members.forEach { member ->
                 val canEditMember = isActorAdmin
                 BqtCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
@@ -2030,14 +2056,8 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
                                     if (member.isSystemAdmin || member.role == "owner" || member.role == "admin") {
                                         BqtStatusPill("Admin", BqtTone.Warning)
                                     }
-                                    val accessBadge = when (member.role) {
-                                        "admin" -> "Quản trị"
-                                        "editor" -> "Chỉnh sửa"
-                                        "viewer" -> "Chỉ xem"
-                                        else -> null
-                                    }
-                                    if (accessBadge != null) {
-                                        BqtStatusPill(accessBadge, BqtTone.Neutral)
+                                    if (member.pendingConnection && member.status == "active") {
+                                        BqtStatusPill("Chờ kết nối", BqtTone.Warning)
                                     }
                                     if (member.status != "active") {
                                         BqtStatusPill("Tạm khóa", BqtTone.Danger)
@@ -2073,6 +2093,7 @@ fun AdminMembersScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () 
                         }
                     }
                 }
+            }
             }
             Spacer(Modifier.height(BqtTheme.spacing.space6))
         }
@@ -2321,36 +2342,37 @@ private fun MemberEditBottomSheet(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () -> Unit) {
-    BackHandler(onBack = onBack)
     val wsId = uiState.workspaceId
-    val actorRole = uiState.activeWorkspace?.role.orEmpty()
     val isActorSystemAdmin = uiState.activeWorkspace?.isAdmin == true
     val scope = rememberCoroutineScope()
 
-    var invitations by remember(wsId) { mutableStateOf<List<WorkspaceInvite>>(emptyList()) }
     var apartmentCodes by remember(wsId) { mutableStateOf<List<String>>(emptyList()) }
     var roleOptions by remember(wsId) { mutableStateOf(DEFAULT_PERMISSION_ROLES) }
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
+    var defaultPassword by remember { mutableStateOf("") }
+    var showDefaultPassword by remember { mutableStateOf(false) }
     var phone by remember { mutableStateOf("") }
     var apartmentCode by remember { mutableStateOf("") }
     var inviteRole by remember { mutableStateOf("Thành viên") }
     var loading by remember(wsId) { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var info by remember { mutableStateOf<String?>(null) }
-    var reloadKey by remember { mutableStateOf(0) }
+    var showCancelConfirm by remember { mutableStateOf(false) }
 
-    LaunchedEffect(wsId, reloadKey) {
+    BackHandler(enabled = !showCancelConfirm) {
+        showCancelConfirm = true
+    }
+
+    LaunchedEffect(wsId) {
         if (wsId.isBlank()) return@LaunchedEffect
         loading = true
         error = null
         try {
             coroutineScope {
-                val invDef = async { viewModel.runAuthed { t, a -> a.invitations(t, wsId) } }
                 val aptDef = async {
                     runCatching { viewModel.runAuthed { t, a -> a.apartments(t, wsId) } }
                         .getOrDefault(emptyList())
@@ -2364,39 +2386,40 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
                         .map { extractAvailablePermissionRoles(it) }
                         .getOrDefault(DEFAULT_PERMISSION_ROLES)
                 }
-                invitations = invDef.await()
                 apartmentCodes = aptDef.await()
                 roleOptions = permDef.await()
             }
         } catch (e: Exception) {
-            error = e.message ?: "Không thể tải dữ liệu lời mời."
+            if (e is CancellationException) throw e
+            error = e.message ?: "Không thể tải dữ liệu."
         } finally {
             loading = false
         }
     }
 
-    val sentInvitations = remember(invitations) {
-        invitations.filter { it.status == "pending" || it.status == "expired" }
-    }
-
     Column(Modifier.fillMaxSize()) {
-        TopOverlayBar("Thêm thành viên", onBack)
-        if (loading || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-        InfoBanner(info) { info = null }
+        TopOverlayBar("Thêm thành viên", { showCancelConfirm = true })
+        if (loading || saving) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = BqtTheme.colors.brand.primary,
+                trackColor = BqtTheme.colors.border.default,
+            )
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(BqtTheme.spacing.space4),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
         ) {
             ErrorBanner(error) { error = null }
 
             BqtCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
-                    Text("Tạo lời mời", style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
+                    Text("Thêm tài khoản thành viên", style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
                     BqtTextField(
                         value = fullName,
                         onValueChange = { fullName = it; error = null },
@@ -2411,6 +2434,27 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
                         placeholder = "ten@example.com",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         singleLine = true,
+                    )
+                    BqtTextField(
+                        value = defaultPassword,
+                        onValueChange = { defaultPassword = it; error = null },
+                        label = "Mật khẩu mặc định *",
+                        placeholder = "Tối thiểu 6 ký tự",
+                        singleLine = true,
+                        visualTransformation = if (showDefaultPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showDefaultPassword = !showDefaultPassword },
+                                modifier = Modifier.bqtMinTouchTarget(),
+                            ) {
+                                Icon(
+                                    imageVector = if (showDefaultPassword) AppIcons.VisibilityOff else AppIcons.Visibility,
+                                    contentDescription = if (showDefaultPassword) "Ẩn mật khẩu" else "Hiện mật khẩu",
+                                    tint = BqtTheme.colors.text.tertiary,
+                                )
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     )
                     BqtTextField(
                         value = phone,
@@ -2445,15 +2489,9 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
                         }
                     }
 
-                    Text(
-                        "Lời mời sẽ gửi qua email với tên đăng nhập là email, mật khẩu mặc định tự sinh (hiệu lực 3 ngày).",
-                        style = BqtTheme.typography.bodySm,
-                        color = BqtTheme.colors.text.secondary,
-                    )
-
                     BqtPrimaryButton(
-                        text = "Gửi lời mời",
-                        enabled = !saving && email.trim().isNotEmpty(),
+                        text = "Tạo tài khoản",
+                        enabled = !saving && email.trim().isNotEmpty() && defaultPassword.length >= 6,
                         loading = saving,
                         onClick = {
                             val cleanEmail = email.trim().lowercase()
@@ -2461,120 +2499,90 @@ fun AdminMemberAddScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: (
                                 error = "Vui lòng nhập địa chỉ email hợp lệ."
                                 return@BqtPrimaryButton
                             }
+                            if (defaultPassword.length < 6) {
+                                error = "Mật khẩu mặc định cần từ 6 ký tự trở lên."
+                                return@BqtPrimaryButton
+                            }
                             scope.launch {
                                 saving = true
                                 error = null
                                 try {
                                     viewModel.runAuthed { t, a ->
-                                        a.createInvitation(
+                                        a.createMemberAccount(
                                             accessToken = t,
                                             workspaceId = wsId,
-                                            role = inviteRole,
-                                            expiresInDays = 3,
                                             email = cleanEmail,
+                                            password = defaultPassword,
+                                            role = inviteRole,
+                                            fullName = fullName.trim(),
                                             phone = phone.trim(),
                                             apartmentCode = apartmentCode.trim(),
-                                            fullName = fullName.trim(),
                                         )
                                     }
-                                    fullName = ""
-                                    email = ""
-                                    phone = ""
-                                    apartmentCode = ""
-                                    info = "Đã gửi lời mời đến $cleanEmail (hạn 3 ngày)."
-                                    reloadKey += 1
+                                    viewModel.refreshAssignees()
+                                    AppToastController.show("Đã tạo tài khoản $cleanEmail (Chờ kết nối).")
+                                    onBack()
                                 } catch (e: Exception) {
-                                    error = e.message ?: "Không thể gửi lời mời."
+                                    if (e is CancellationException) throw e
+                                    error = e.message ?: "Không thể tạo tài khoản thành viên."
                                 } finally {
                                     saving = false
                                 }
                             }
                         },
                     )
-                }
-            }
-
-            SectionHeader("Lời mời đã gửi (${sentInvitations.size})")
-            if (sentInvitations.isEmpty() && !loading) {
-                EmptyStateCard(
-                    "Chưa có lời mời nào",
-                    "Nhập thông tin phía trên và bấm Gửi lời mời để thêm thành viên mới.",
-                )
-            } else {
-                sentInvitations.forEach { inv ->
-                    val isPending = inv.status == "pending"
-                    BqtCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = inv.fullName.ifBlank { inv.email.ifBlank { roleLabel(inv.role) } },
-                                    style = BqtTheme.typography.titleCard,
-                                    color = BqtTheme.colors.text.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(Modifier.width(BqtTheme.spacing.space2))
-                                BqtStatusPill(
-                                    text = if (isPending) "Chờ xác nhận" else "Hết hạn",
-                                    tone = if (isPending) BqtTone.Warning else BqtTone.Neutral,
-                                )
-                            }
-
-                            BqtSubtleBox {
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
-                                ) {
-                                    if (inv.fullName.isNotBlank() && inv.email.isNotBlank()) {
-                                        MemberContactRow("Email", inv.email)
-                                    }
-                                    MemberContactRow("Số điện thoại", inv.phone.ifBlank { "Chưa cập nhật" })
-                                    MemberContactRow("Căn hộ", inv.apartmentCode.ifBlank { "Chưa chọn" })
-                                    MemberContactRow(
-                                        "Nhóm quyền",
-                                        normalizePermissionRole(inv.role).ifBlank { roleLabel(inv.role) },
-                                    )
-                                    MemberContactRow("Hạn xác nhận", formatDate(inv.expiresAt))
-                                }
-                            }
-
-                            if (isPending) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.End,
-                                ) {
-                                    BqtSmallActionButton(
-                                        text = "Thu hồi",
-                                        enabled = !saving,
-                                        tone = BqtTone.Danger,
-                                        onClick = {
-                                            scope.launch {
-                                                saving = true
-                                                error = null
-                                                try {
-                                                    viewModel.runAuthed { t, a -> a.revokeInvitation(t, wsId, inv.id) }
-                                                    info = "Đã thu hồi lời mời."
-                                                    reloadKey += 1
-                                                } catch (e: Exception) {
-                                                    error = e.message ?: "Không thể thu hồi lời mời."
-                                                } finally {
-                                                    saving = false
-                                                }
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    BqtSecondaryButton(
+                        text = "Huỷ bỏ quá trình",
+                        enabled = !saving,
+                        onClick = { showCancelConfirm = true },
+                        fullWidth = true,
+                    )
                 }
             }
             Spacer(Modifier.height(BqtTheme.spacing.space8))
+        }
+    }
+
+    if (showCancelConfirm) {
+        val cancelSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        BqtModalBottomSheet(
+            onDismissRequest = { showCancelConfirm = false },
+            sheetState = cancelSheetState,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = BqtTheme.spacing.space5, vertical = BqtTheme.spacing.space2),
+                verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space4),
+            ) {
+                Text(
+                    text = "Bạn có chắc chắn muốn huỷ quá trình thêm thành viên mới?",
+                    style = BqtTheme.typography.titleCard,
+                    color = BqtTheme.colors.text.primary,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = BqtTheme.spacing.space4),
+                    horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+                ) {
+                    BqtSecondaryButton(
+                        text = "Tiếp tục",
+                        onClick = { showCancelConfirm = false },
+                        fullWidth = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BqtPrimaryButton(
+                        text = "Huỷ quá trình",
+                        onClick = {
+                            showCancelConfirm = false
+                            onBack()
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }
@@ -2631,6 +2639,7 @@ fun AdminPermissionsMatrixScreen(uiState: AppUiState, viewModel: AppViewModel, o
         try {
             permissions = viewModel.runAuthed { t, a -> a.permissions(t, wsId) }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             error = e.message ?: "Không thể tải ma trận phân quyền."
         } finally {
             loading = false
@@ -3060,17 +3069,21 @@ fun AdminAuditScreen(uiState: AppUiState, viewModel: AppViewModel, onBack: () ->
                     BqtFilterChip(selected = targetFilter == k, onClick = { targetFilter = k }, label = lbl)
                 }
             }
-            events.forEach { ev ->
-                BqtCard(Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space1)) {
-                        Text(ev.eventType, style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
-                        Text(
-                            "${ev.actorEmail.ifBlank { ev.actorId.take(8) }} · ${formatDateTime(ev.createdAt, includeSeconds = true)}",
-                            style = BqtTheme.typography.bodySm.tabular(),
-                            color = BqtTheme.colors.text.secondary,
-                        )
-                        if (ev.targetId.isNotBlank()) {
-                            Text("${ev.targetType}: ${ev.targetId}", style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
+            if (!loading && events.isEmpty()) {
+                EmptyStateCard()
+            } else {
+                events.forEach { ev ->
+                    BqtCard(Modifier.fillMaxWidth()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space1)) {
+                            Text(ev.eventType, style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
+                            Text(
+                                "${ev.actorEmail.ifBlank { ev.actorId.take(8) }} · ${formatDateTime(ev.createdAt, includeSeconds = true)}",
+                                style = BqtTheme.typography.bodySm.tabular(),
+                                color = BqtTheme.colors.text.secondary,
+                            )
+                            if (ev.targetId.isNotBlank()) {
+                                Text("${ev.targetType}: ${ev.targetId}", style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
+                            }
                         }
                     }
                 }

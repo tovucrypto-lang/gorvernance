@@ -117,9 +117,21 @@ private fun BuildingGovernanceRoot(uiState: AppUiState, viewModel: AppViewModel)
 private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
     val overlay = uiState.overlay
     val showAdminTab = uiState.activeWorkspace?.isAdmin == true
+    val showBuildingTab = viewModel.can("building", "view")
+    val showOperationsTab = viewModel.can("operations", "view") ||
+        viewModel.can("tasks", "view") ||
+        viewModel.can("inspection", "view")
+    val showFinanceTab = viewModel.can("finance", "view")
 
-    LaunchedEffect(showAdminTab, uiState.currentTab) {
-        if (!showAdminTab && uiState.currentTab == MainTab.Admin) {
+    LaunchedEffect(showAdminTab, showBuildingTab, showOperationsTab, showFinanceTab, uiState.currentTab) {
+        val tabAllowed = when (uiState.currentTab) {
+            MainTab.Home -> true
+            MainTab.Building -> showBuildingTab
+            MainTab.Operations -> showOperationsTab
+            MainTab.Finance -> showFinanceTab
+            MainTab.Admin -> showAdminTab
+        }
+        if (!tabAllowed) {
             viewModel.selectTab(MainTab.Home)
         }
     }
@@ -309,14 +321,21 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
 
     val destinations = buildList {
         add(BqtNavDestination(MainTab.Home.name, "Trang chính", BqtIcons.Home))
-        add(BqtNavDestination(MainTab.Building.name, "Tòa nhà", BqtIcons.Building))
-        add(BqtNavDestination(MainTab.Operations.name, "Quản trị", BqtIcons.Operations))
-        add(BqtNavDestination(MainTab.Finance.name, "Tài chính", BqtIcons.Finance))
+        if (showBuildingTab) {
+            add(BqtNavDestination(MainTab.Building.name, "Tòa nhà", BqtIcons.Building))
+        }
+        if (showOperationsTab) {
+            add(BqtNavDestination(MainTab.Operations.name, "Quản trị", BqtIcons.Operations))
+        }
+        if (showFinanceTab) {
+            add(BqtNavDestination(MainTab.Finance.name, "Tài chính", BqtIcons.Finance))
+        }
         if (showAdminTab) {
             add(BqtNavDestination(MainTab.Admin.name, "Admin", BqtIcons.AdminShield))
         }
     }
-    val selectedTab = if (!showAdminTab && uiState.currentTab == MainTab.Admin) MainTab.Home else uiState.currentTab
+    val allowedIds = destinations.map { it.id }.toSet()
+    val selectedTab = if (uiState.currentTab.name !in allowedIds) MainTab.Home else uiState.currentTab
 
     Scaffold(
         containerColor = BqtTheme.colors.surface.canvas,

@@ -1911,9 +1911,11 @@ fun ApartmentFormScreen(
                     useOverride = loadedApt.apartmentTypeOverride.isNotBlank() ||
                         loadedApt.bathroomCountOverride != null ||
                         loadedApt.areaSqmOverride != null
-                    typeOverride = loadedApt.apartmentTypeOverride
-                    bathroomOverride = loadedApt.bathroomCountOverride?.toString() ?: ""
-                    areaOverride = loadedApt.areaSqmOverride?.toString() ?: ""
+                    typeOverride = loadedApt.apartmentTypeOverride.ifBlank { loadedApt.effectiveApartmentType }
+                    bathroomOverride = (loadedApt.bathroomCountOverride ?: loadedApt.effectiveBathroomCount)?.toString() ?: ""
+                    areaOverride = (loadedApt.areaSqmOverride ?: loadedApt.effectiveAreaSqm)
+                        ?.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() }
+                        ?: ""
                     contactName = loadedApt.contactName
                     contactPhone = loadedApt.contactPhone
                     contactEmail = loadedApt.contactEmail
@@ -1988,9 +1990,26 @@ fun ApartmentFormScreen(
             ?: 11
     }
 
-    val matchingStack = remember(towerId, aptNum, stacks) {
-        val num = aptNum.toIntOrNull()
-        if (num != null) stacks.firstOrNull { it.towerId == towerId && it.stackNumber == num } else null
+    val matchingStack = remember(existing?.stackId, towerId, aptNum, stacks) {
+        val existingStackId = existing?.stackId.orEmpty()
+        if (existingStackId.isNotBlank()) {
+            stacks.firstOrNull { it.id == existingStackId }
+        } else {
+            null
+        } ?: run {
+            val num = aptNum.toIntOrNull()
+            if (num != null) stacks.firstOrNull { it.towerId == towerId && it.stackNumber == num } else null
+        }
+    }
+
+    LaunchedEffect(isEdit, loading, matchingStack?.id) {
+        if (!isEdit && !loading && !useOverride && matchingStack != null) {
+            typeOverride = matchingStack.apartmentType
+            bathroomOverride = matchingStack.bathroomCount?.toString() ?: ""
+            areaOverride = matchingStack.areaSqm
+                ?.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() }
+                ?: ""
+        }
     }
     val matchingSlotApartment = remember(isEdit, towerId, towerFloors, towerApts, selectedFloorNumber, aptNum) {
         if (isEdit) null else {
@@ -2028,12 +2047,24 @@ fun ApartmentFormScreen(
             return
         }
 
+        val normalizedAreaText = areaOverride.trim().replace(',', '.')
+        val parsedBathrooms = if (bathroomOverride.isBlank()) null else bathroomOverride.toIntOrNull()
+        if (bathroomOverride.isNotBlank() && (parsedBathrooms == null || parsedBathrooms !in 0..20)) {
+            error = "Số nhà vệ sinh phải là số nguyên từ 0 đến 20."
+            return
+        }
+        val parsedArea = if (normalizedAreaText.isBlank()) null else normalizedAreaText.toDoubleOrNull()
+        if (normalizedAreaText.isNotBlank() && (parsedArea == null || parsedArea < 0.0)) {
+            error = "Diện tích căn hộ phải là số không âm hợp lệ."
+            return
+        }
+
         val p = JSONObject().put("status", status)
         if (useOverride) {
             p.put("apartment_type_override", typeOverride.trim().ifBlank { JSONObject.NULL })
-            p.put("bathroom_count_override", bathroomOverride.toIntOrNull() ?: JSONObject.NULL)
-            p.put("area_sqm_override", areaOverride.toDoubleOrNull() ?: JSONObject.NULL)
-        } else if (existing != null) {
+            p.put("bathroom_count_override", parsedBathrooms ?: JSONObject.NULL)
+            p.put("area_sqm_override", parsedArea ?: JSONObject.NULL)
+        } else {
             p.put("apartment_type_override", JSONObject.NULL)
             p.put("bathroom_count_override", JSONObject.NULL)
             p.put("area_sqm_override", JSONObject.NULL)
@@ -2059,8 +2090,40 @@ fun ApartmentFormScreen(
             error = null
             try {
                 val target = existing
+                val stackPayload = JSONObject()
+                    .put("apartment_type", typeOverride.trim().ifBlank { JSONObject.NULL })
+                    .put("bathroom_count", parsedBathrooms ?: JSONObject.NULL)
+                    .put("area_sqm", parsedArea ?: JSONObject.NULL)
+
+                suspend fun syncSharedStackIfNeeded(stackTowerId: String, stackNum: Int): ApartmentStack? {
+                    if (useOverride || stackTowerId.isBlank() || stackNum <= 0) return null
+                    val currentStack = matchingStack ?: stacks.firstOrNull {
+                        it.towerId == stackTowerId && it.stackNumber == stackNum
+                    }
+                    return if (currentStack != null) {
+                        viewModel.runAuthed { t, a ->
+                            a.updateStack(t, wsId, currentStack.id, currentStack.updatedAt, stackPayload)
+                        }
+                    } else {
+                        viewModel.runAuthed { t, a ->
+                            a.createStack(
+                                t,
+                                wsId,
+                                JSONObject(stackPayload.toString())
+                                    .put("tower_id", stackTowerId)
+                                    .put("stack_number", stackNum),
+                            )
+                        }
+                    }
+                }
+
                 if (target == null) {
                     val slot = matchingSlotApartment
+                    val numInt = aptNum.toInt()
+                    val syncedStack = syncSharedStackIfNeeded(towerId, numInt)
+                    if (syncedStack != null && p.optString("stack_id").isBlank()) {
+                        p.put("stack_id", syncedStack.id)
+                    }
                     if (slot != null && slot.status in listOf("not_handed_over", "unknown")) {
                         viewModel.runAuthed { t, a -> a.updateApartment(t, wsId, slot.id, slot.updatedAt, p) }
                         viewModel.postNotice("Đã bàn giao căn hộ ${slot.apartmentCode}.")
@@ -2071,13 +2134,20 @@ fun ApartmentFormScreen(
                             }.id
                         p.put("tower_id", towerId)
                             .put("floor_id", resolvedFloorId)
-                            .put("apartment_number", aptNum.toInt())
+                            .put("apartment_number", numInt)
                         val created = viewModel.runAuthed { t, a -> a.createApartment(t, wsId, p) }
                         viewModel.postNotice("Đã bàn giao căn hộ ${created.apartmentCode}.")
                     }
                 } else {
+                    val syncedStack = syncSharedStackIfNeeded(target.towerId, target.apartmentNumber)
+                    if (syncedStack != null && target.stackId.isBlank()) {
+                        p.put("stack_id", syncedStack.id)
+                    }
                     viewModel.runAuthed { t, a -> a.updateApartment(t, wsId, target.id, target.updatedAt, p) }
-                    viewModel.postNotice("Đã cập nhật căn hộ ${target.apartmentCode}.")
+                    viewModel.postNotice(
+                        if (useOverride) "Đã cập nhật thông số riêng cho căn hộ ${target.apartmentCode}."
+                        else "Đã cập nhật căn hộ ${target.apartmentCode} và các căn cùng trục.",
+                    )
                 }
                 onBack()
             } catch (e: Exception) {
@@ -2224,56 +2294,55 @@ fun ApartmentFormScreen(
                     }
                 }
 
-                if (matchingStack != null && (matchingStack.apartmentType.isNotBlank() || matchingStack.bathroomCount != null || matchingStack.areaSqm != null)) {
-                    val inheritedText = buildList {
-                        val typeText = formatApartmentTypeLabel(matchingStack.apartmentType)
-                        if (typeText.isNotBlank()) add(typeText)
-                        matchingStack.bathroomCount?.let { add("$it nhà vệ sinh") }
-                        matchingStack.areaSqm?.let { add("${formatSqm(it)} m²") }
-                    }.joinToString(" · ")
-                    Text(
-                        "Thừa kế trục ${matchingStack.stackNumber}: $inheritedText",
-                        style = BqtTheme.typography.bodySm,
-                        color = colors.brand.primary,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Ghi đè thông số riêng", style = BqtTheme.typography.bodyMd, color = colors.text.primary)
-                    Switch(checked = useOverride, onCheckedChange = { useOverride = it })
-                }
-                if (useOverride) {
-                    BqtTextField(
-                        value = typeOverride,
-                        onValueChange = { typeOverride = it },
-                        label = "Loại căn hộ (vd: 2 ngủ, penthouse)",
-                        placeholder = "Nhập loại căn hộ",
+                    Text("Căn hộ có thông số riêng", style = BqtTheme.typography.bodyMd, color = colors.text.primary)
+                    Switch(
+                        checked = useOverride,
+                        onCheckedChange = { checked ->
+                            useOverride = checked
+                            if (checked) {
+                                typeOverride = ""
+                                bathroomOverride = ""
+                                areaOverride = ""
+                            } else if (matchingStack != null) {
+                                typeOverride = matchingStack.apartmentType
+                                bathroomOverride = matchingStack.bathroomCount?.toString() ?: ""
+                                areaOverride = matchingStack.areaSqm
+                                    ?.let { v -> if (v % 1.0 == 0.0) v.toLong().toString() else v.toString() }
+                                    ?: ""
+                            }
+                        },
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BqtTextField(
-                            value = bathroomOverride,
-                            onValueChange = { bathroomOverride = it.filter(Char::isDigit) },
-                            label = "Số nhà vệ sinh",
-                            placeholder = "0",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            tabularText = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        BqtTextField(
-                            value = areaOverride,
-                            onValueChange = { areaOverride = it },
-                            label = "Diện tích (m²)",
-                            placeholder = "0",
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            tabularText = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                }
+                BqtTextField(
+                    value = typeOverride,
+                    onValueChange = { typeOverride = it },
+                    label = "Loại căn hộ (vd: 2 ngủ, penthouse)",
+                    placeholder = "Nhập loại căn hộ",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BqtTextField(
+                        value = bathroomOverride,
+                        onValueChange = { bathroomOverride = it.filter(Char::isDigit) },
+                        label = "Số nhà vệ sinh",
+                        placeholder = "0",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        tabularText = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    BqtTextField(
+                        value = areaOverride,
+                        onValueChange = { areaOverride = it },
+                        label = "Diện tích (m²)",
+                        placeholder = "0",
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        tabularText = true,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
 
                 DateInputField(
@@ -2578,9 +2647,6 @@ private fun ApartmentDetailBottomSheet(
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val (statusBg, statusFg) = apartmentStatusColors(apt.status)
-    val hasOverride = apt.apartmentTypeOverride.isNotBlank() ||
-        apt.bathroomCountOverride != null ||
-        apt.areaSqmOverride != null
     val showOwnerSection = apt.status in listOf("owner_occupied", "rented", "vacant") ||
         apt.contactName.isNotBlank() || apt.contactPhone.isNotBlank() || apt.contactEmail.isNotBlank()
     val showTenantSection = apt.status == "rented"
@@ -2642,10 +2708,6 @@ private fun ApartmentDetailBottomSheet(
                 DetailKeyValueRow(
                     "Diện tích",
                     apt.effectiveAreaSqm?.let { "${formatSqm(it)} m²" } ?: "Chưa cập nhật",
-                )
-                DetailKeyValueRow(
-                    "Thông số",
-                    if (hasOverride) "Ghi đè riêng" else "Kế thừa trục căn hộ",
                 )
                 DetailKeyValueRow(
                     "Ngày bàn giao",

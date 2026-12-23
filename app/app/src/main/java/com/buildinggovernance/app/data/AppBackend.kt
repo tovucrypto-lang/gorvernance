@@ -25,6 +25,16 @@ interface AppBackend {
 
     fun members(accessToken: String, workspaceId: String): List<WorkspaceMember>
     fun assignees(accessToken: String, workspaceId: String): List<WorkspaceMember>
+    fun createMemberAccount(
+        accessToken: String,
+        workspaceId: String,
+        email: String,
+        password: String,
+        role: String,
+        fullName: String = "",
+        phone: String = "",
+        apartmentCode: String = "",
+    ): WorkspaceMember
     fun updateMember(
         accessToken: String,
         workspaceId: String,
@@ -235,6 +245,7 @@ internal object JsonMappers {
         avatarUrl = o.str("avatar_url"),
         boardPosition = o.str("board_position"),
         isSystemAdmin = o.optBoolean("is_system_admin", o.str("role") == "owner"),
+        pendingConnection = o.optBoolean("pending_connection", o.optBoolean("pendingConnection", false)),
         apartmentCode = o.str("apartment_code").ifBlank { o.str("apartmentCode") },
     )
 

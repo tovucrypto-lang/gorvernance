@@ -1070,3 +1070,78 @@ test("9. Admin transfer requires recipient confirmation and transfers full Admin
   const newAdminMembersAllowed = await api(harness, `/v1/workspaces/${wsId}/members`, { token: editorToken });
   assert.equal(newAdminMembersAllowed.status, 200);
 });
+
+test("10. Direct member account creation, pending_connection clearing, and permission matrix enforcement", async () => {
+  const harness = createLocalTestHarness({ seeded: true });
+  const ownerToken = await loginToken(harness, "owner@bqt.local");
+  const wsId = String(harness.db.workspaces[0].id);
+
+  // Configure custom role "Kế toán" in permission matrix: finance view+create only, operations view denied
+  const savePermRes = await api(harness, `/v1/workspaces/${wsId}/permissions`, {
+    method: "PUT",
+    token: ownerToken,
+    body: {
+      permissions: [
+        { role: "Kế toán", module: "dashboard", action: "view", allowed: true },
+        { role: "Kế toán", module: "finance", action: "view", allowed: true },
+        { role: "Kế toán", module: "finance", action: "create", allowed: true },
+        { role: "Kế toán", module: "operations", action: "view", allowed: false },
+        { role: "Kế toán", module: "building", action: "view", allowed: false },
+      ],
+    },
+  });
+  assert.equal(savePermRes.status, 200);
+
+  // Admin creates member account directly with default password
+  const createRes = await api(harness, `/v1/workspaces/${wsId}/members`, {
+    method: "POST",
+    token: ownerToken,
+    body: {
+      fullName: "Nguyễn Thị Kế Toán",
+      email: "ketoan@bqt.local",
+      password: "Default#2026",
+      phone: "0988777666",
+      apartmentCode: "1205-B1",
+      role: "Kế toán",
+    },
+  });
+  assert.equal(createRes.status, 201);
+  const createdMember = createRes.json.member as Record<string, unknown>;
+  assert.equal(createdMember.pending_connection, true);
+  assert.equal(createdMember.board_position, "Kế toán");
+
+  // Member shows up with pending_connection = true before signing in
+  const beforeMembers = await api(harness, `/v1/workspaces/${wsId}/members`, { token: ownerToken });
+  assert.equal(beforeMembers.status, 200);
+  const createdRowBefore = (beforeMembers.json.members as Array<Record<string, unknown>>)
+    .find((m) => m.email === "ketoan@bqt.local");
+  assert.ok(createdRowBefore);
+  assert.equal(createdRowBefore.pending_connection, true);
+  assert.equal(createdRowBefore.board_position, "Kế toán");
+
+  // New member signs in using email + default password
+  const accountantToken = await loginToken(harness, "ketoan@bqt.local", "Default#2026");
+  const meRes = await api(harness, "/v1/me", { token: accountantToken });
+  assert.equal(meRes.status, 200);
+  const ws = (meRes.json.workspaces as Array<Record<string, unknown>>)[0];
+  assert.equal(ws.boardPosition, "Kế toán");
+  assert.equal(ws.isSystemAdmin, false);
+  const perms = ws.permissions as Array<{ module: string; action: string; allowed: boolean }>;
+  assert.equal(perms.find((p) => p.module === "finance" && p.action === "view")?.allowed, true);
+  assert.equal(perms.find((p) => p.module === "finance" && p.action === "create")?.allowed, true);
+  assert.equal(perms.find((p) => p.module === "operations" && p.action === "view")?.allowed, false);
+
+  // Enforced at API layer
+  const finAllowed = await api(harness, `/v1/workspaces/${wsId}/finance/summary?year=2026`, { token: accountantToken });
+  assert.equal(finAllowed.status, 200);
+  const opsDenied = await api(harness, `/v1/workspaces/${wsId}/issues`, { token: accountantToken });
+  assert.equal(opsDenied.status, 403);
+
+  // Admin list now automatically clears pending_connection = false
+  const afterMembers = await api(harness, `/v1/workspaces/${wsId}/members`, { token: ownerToken });
+  assert.equal(afterMembers.status, 200);
+  const createdRowAfter = (afterMembers.json.members as Array<Record<string, unknown>>)
+    .find((m) => m.email === "ketoan@bqt.local");
+  assert.ok(createdRowAfter);
+  assert.equal(createdRowAfter.pending_connection, false);
+});

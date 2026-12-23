@@ -346,7 +346,7 @@ fun OperationsScreen(uiState: AppUiState, viewModel: AppViewModel) {
             }
 
             // Section 1: Sự cố (hiển thị tối đa 2 sự cố xếp từ Cao -> Trung bình -> Thấp)
-            item {
+            if (canOpsView) item {
                 BqtCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
                         Row(
@@ -408,7 +408,7 @@ fun OperationsScreen(uiState: AppUiState, viewModel: AppViewModel) {
             }
 
             // Section 2: Công việc theo dõi (công việc tự tạo + lịch bảo trì, sửa chữa, hiển thị tối đa 5)
-            item {
+            if (canTasksView || canOpsView) item {
                 BqtCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
                         Row(

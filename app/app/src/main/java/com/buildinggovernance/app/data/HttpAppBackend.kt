@@ -123,6 +123,32 @@ class HttpAppBackend : AppBackend {
         requestJson(workspaceUrl(workspaceId, "assignees"), "GET", headers = authHeader(accessToken))
             .optJSONArray("members").toObjectList().map(JsonMappers::parseMember)
 
+    override fun createMemberAccount(
+        accessToken: String,
+        workspaceId: String,
+        email: String,
+        password: String,
+        role: String,
+        fullName: String,
+        phone: String,
+        apartmentCode: String,
+    ): WorkspaceMember {
+        val body = JSONObject()
+            .put("email", email.trim().lowercase())
+            .put("password", password)
+            .put("role", role.trim())
+        if (fullName.isNotBlank()) body.put("fullName", fullName.trim())
+        if (phone.isNotBlank()) body.put("phone", phone.trim())
+        if (apartmentCode.isNotBlank()) body.put("apartmentCode", apartmentCode.trim())
+        val res = requestJson(
+            url = workspaceUrl(workspaceId, "members"),
+            method = "POST",
+            body = body.toString(),
+            headers = authHeader(accessToken),
+        )
+        return JsonMappers.parseMember(res.optJSONObject("member") ?: JSONObject())
+    }
+
     override fun updateMember(
         accessToken: String,
         workspaceId: String,

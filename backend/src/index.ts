@@ -1,6 +1,16 @@
 import { ApiError, errorResponse, json, readJson } from "./errors";
 import { requireAdmin, requireMembership, requirePermission } from "./authorization";
-import { authenticate, queryPath, supabaseAdminRpc, supabaseAdminUpdateUserMetadata, supabaseRest, supabaseUpdateAuthUser, supabaseVerifyPassword } from "./supabase";
+import {
+  authenticate,
+  queryPath,
+  supabaseAdminCreateUser,
+  supabaseAdminDeleteUser,
+  supabaseAdminRpc,
+  supabaseAdminUpdateUserMetadata,
+  supabaseRest,
+  supabaseUpdateAuthUser,
+  supabaseVerifyPassword,
+} from "./supabase";
 import { handleDomainRoute } from "./domain-api";
 import { handleStorageRoute, runScheduledBackups } from "./storage-api";
 import type { AuthenticatedUser, BoardPosition, Env, PermissionAction, WorkspaceMembership, WorkspaceRole } from "./types";
@@ -85,13 +95,24 @@ async function listMyWorkspaces(env: Env, accessToken: string, user: Authenticat
       user_id: `eq.${user.id}`,
       status: "eq.active",
       order: "joined_at.asc",
-    }, "workspace_id,role,status,board_position,is_system_admin,workspace:workspaces(id,name,timezone)"),
+    }, "workspace_id,role,status,board_position,is_system_admin,pending_connection,workspace:workspaces(id,name,timezone)"),
   );
+
+  if (rows.some((r) => Boolean(r.pending_connection))) {
+    try {
+      await supabaseRest(env, accessToken, "rpc/clear_my_pending_connection", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+    } catch {
+      // Ignore if migration hasn't rolled out yet.
+    }
+  }
 
   return Promise.all(rows.map(async ({ workspace_id, role, board_position, is_system_admin, workspace }) => {
     const id = workspace?.id || workspace_id;
     const isSystemAdmin = is_system_admin ?? (role === "owner");
-    const boardPosition = board_position ?? defaultBoardPosition(role);
+    const boardPosition = (board_position ?? defaultBoardPosition(role)).trim();
     let permissions: Array<{ module: string; action: string; allowed: boolean }> = [];
     if (role === "owner" || role === "admin" || isSystemAdmin) {
       permissions = Array.from(modules).flatMap((module) =>
@@ -106,12 +127,19 @@ async function listMyWorkspaces(env: Env, accessToken: string, user: Authenticat
           order: "module.asc,action.asc",
         }, "role,module,action,allowed,updated_at"),
       );
-      const isCustomPosition = boardPosition && !["Trưởng ban", "Phó ban", "Thành viên"].includes(boardPosition);
-      const matchingRoles = isCustomPosition
-        ? new Set([boardPosition])
-        : role === "viewer"
-          ? new Set(["viewer"])
-          : new Set(["Thành viên", "editor"]);
+      const hasSpecificRoleRules = Boolean(boardPosition && allRules.some((rp) => rp.role === boardPosition));
+      const matchingRoles =
+        boardPosition === "Thành viên"
+          ? (role === "viewer" ? new Set(["Thành viên", "viewer"]) : new Set(["Thành viên", "editor"]))
+          : hasSpecificRoleRules
+            ? new Set([boardPosition])
+            : boardPosition === "Trưởng ban"
+              ? new Set(["Trưởng ban", "owner"])
+              : boardPosition === "Phó ban"
+                ? new Set(["Phó ban", "admin"])
+                : role === "viewer"
+                  ? new Set(["viewer"])
+                  : new Set(["Thành viên", "editor"]);
       const byKey = new Map<string, { role: string; module: string; action: string; allowed: boolean; updated_at?: string }>();
       for (const rp of allRules) {
         if (!matchingRoles.has(rp.role)) continue;
@@ -231,6 +259,94 @@ async function routeApi(request: Request, env: Env, url: URL): Promise<Response>
       { method: "POST", body: JSON.stringify({ p_workspace_id: memberList[1] }) },
     );
     return json({ members: Array.isArray(members) ? members : [] });
+  }
+  if (memberList && method === "POST") {
+    validateWorkspaceId(memberList[1]);
+    const auth = await context(request, env);
+    await requireAdmin(env, auth.accessToken, auth.user, memberList[1]);
+    const body = await readJson<{
+      email?: string;
+      password?: string;
+      role?: string;
+      fullName?: string;
+      phone?: string;
+      apartmentCode?: string;
+    }>(request);
+    if (!body || typeof body !== "object") {
+      throw new ApiError(400, "invalid_body", "Dữ liệu tạo tài khoản thành viên không hợp lệ.");
+    }
+    const cleanEmail = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    const rawPassword = typeof body.password === "string" ? body.password : "";
+    const roleName = typeof body.role === "string" ? body.role.trim() : "";
+    const cleanFullName = typeof body.fullName === "string" ? body.fullName.trim().slice(0, 120) : "";
+    const cleanPhone = typeof body.phone === "string" ? body.phone.trim().slice(0, 30) : "";
+    const cleanApartmentCode = typeof body.apartmentCode === "string" ? body.apartmentCode.trim().slice(0, 40) : "";
+
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      throw new ApiError(400, "invalid_email", "Vui lòng nhập địa chỉ email hợp lệ.");
+    }
+    if (rawPassword.length < 6 || rawPassword.length > 128) {
+      throw new ApiError(422, "invalid_password", "Mật khẩu mặc định cần từ 6 đến 128 ký tự.");
+    }
+    if (!roleName || roleName.length > 60) {
+      throw new ApiError(400, "invalid_role", "Nhóm quyền không hợp lệ.");
+    }
+    if (roleName.toLowerCase() === "owner") {
+      throw new ApiError(403, "owner_protected", "Không thể tạo trực tiếp vai trò Owner.");
+    }
+
+    const createdUser = await supabaseAdminCreateUser(env, {
+      email: cleanEmail,
+      password: rawPassword,
+      fullName: cleanFullName,
+      phone: cleanPhone,
+    });
+    try {
+      const provisioned = await supabaseAdminRpc<{
+        workspace_id: string;
+        user_id: string;
+        role: WorkspaceRole;
+        board_position: string;
+        is_system_admin: boolean;
+        pending_connection: boolean;
+      }>(env, "provision_workspace_member", {
+        p_workspace_id: memberList[1],
+        p_user_id: createdUser.id,
+        p_invited_by: auth.user.id,
+        p_role_name: roleName,
+        p_apartment_code: cleanApartmentCode,
+      });
+      await supabaseRest(env, auth.accessToken, "audit_events", {
+        method: "POST",
+        headers: { prefer: "return=minimal" },
+        body: JSON.stringify({
+          workspace_id: memberList[1],
+          actor_id: auth.user.id,
+          event_type: "members.create",
+          target_type: "workspace_members",
+          target_id: createdUser.id,
+        }),
+      }).catch(() => undefined);
+      return json({
+        member: {
+          user_id: createdUser.id,
+          email: createdUser.email,
+          display_name: cleanFullName || createdUser.email.split("@")[0] || "",
+          phone: cleanPhone,
+          avatar_url: null,
+          role: provisioned.role,
+          board_position: provisioned.board_position,
+          is_system_admin: false,
+          status: "active",
+          pending_connection: true,
+          apartment_code: cleanApartmentCode,
+          joined_at: new Date().toISOString(),
+        },
+      }, 201);
+    } catch (err) {
+      await supabaseAdminDeleteUser(env, createdUser.id);
+      throw err;
+    }
   }
 
   const memberItem = path.match(/^\/v1\/workspaces\/([^/]+)\/members\/([^/]+)$/);

@@ -479,3 +479,325 @@ fun BqtUploadZoneIllustration(
         )
     }
 }
+
+const val DEFAULT_EMPTY_STATE_MESSAGE = "Chưa có nội dung. Hãy bổ sung nội dung hoặc thay đổi bộ lọc."
+
+/**
+ * Standard Empty State pattern for screens/sections without data:
+ * renders the Architectural Soft 3D-Lite open empty box illustration (`#F2C354`)
+ * paired with `bodyMd` message in `text.secondary`.
+ */
+@Composable
+fun BqtEmptyState(
+    message: String = DEFAULT_EMPTY_STATE_MESSAGE,
+    modifier: Modifier = Modifier,
+    illustrationSize: Dp = 128.dp,
+) {
+    val spacing = BqtTheme.spacing
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = spacing.space5, vertical = spacing.space8),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing.space3),
+    ) {
+        BqtEmptyStateIllustration(size = illustrationSize)
+        Text(
+            text = message,
+            style = BqtTheme.typography.bodyMd,
+            color = BqtTheme.colors.text.secondary,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * Architectural Soft 3D-Lite & Layered Paper illustration of an open, empty box
+ * (`128dp` default, `>= 15%` safe area, top-left studio lighting, `#F2C354` primary matte clay).
+ */
+@Composable
+fun BqtEmptyStateIllustration(
+    modifier: Modifier = Modifier,
+    size: Dp = 128.dp,
+) {
+    Canvas(modifier = modifier.size(size)) {
+        val u = this.size.minDimension / 100f
+
+        // 0. Soft Top-Left studio diffused shadow below the box
+        withTransform({
+            translate(left = 51f * u, top = 80.5f * u)
+            scale(scaleX = 1f, scaleY = 5.5f / 28f, pivot = Offset.Zero)
+        }) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFF0F4C81).copy(alpha = 0.13f),
+                        0.6f to Color(0xFF0F4C81).copy(alpha = 0.05f),
+                        1.0f to Color.Transparent,
+                    ),
+                    center = Offset.Zero,
+                    radius = 28f * u,
+                ),
+                radius = 28f * u,
+                center = Offset.Zero,
+            )
+        }
+
+        // 1. Hollow Box Interior (walls + empty bottom floor)
+        val innerLeftWall = Path().apply {
+            moveTo(52f * u, 27f * u)
+            lineTo(24f * u, 40f * u)
+            lineTo(24f * u, 57f * u)
+            lineTo(52f * u, 50f * u)
+            close()
+        }
+        drawPath(
+            path = innerLeftWall,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFC9901A), Color(0xFFAD760E)),
+                start = Offset(24f * u, 32f * u),
+                end = Offset(52f * u, 50f * u),
+            ),
+        )
+
+        val innerRightWall = Path().apply {
+            moveTo(52f * u, 27f * u)
+            lineTo(76f * u, 38f * u)
+            lineTo(76f * u, 55f * u)
+            lineTo(52f * u, 50f * u)
+            close()
+        }
+        drawPath(
+            path = innerRightWall,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFA8710B), Color(0xFF875605)),
+                start = Offset(52f * u, 27f * u),
+                end = Offset(76f * u, 52f * u),
+            ),
+        )
+
+        val innerFloor = Path().apply {
+            moveTo(26f * u, 50f * u)
+            lineTo(52f * u, 46.5f * u)
+            lineTo(74f * u, 49f * u)
+            lineTo(48f * u, 58f * u)
+            close()
+        }
+        drawPath(
+            path = innerFloor,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF966207), Color(0xFFBD8718)),
+                start = Offset(48f * u, 46f * u),
+                end = Offset(48f * u, 58f * u),
+            ),
+        )
+
+        // Subtle interior vertical corner seam showing depth & empty floor
+        drawLine(
+            color = Color(0xFF6B4402).copy(alpha = 0.34f),
+            start = Offset(52f * u, 27.5f * u),
+            end = Offset(52f * u, 46.5f * u),
+            strokeWidth = 0.9f * u,
+            cap = StrokeCap.Round,
+        )
+
+        // 2. Back Open Flaps (folded up & outward)
+        val backLeftFlap = Path().apply {
+            moveTo(24f * u, 40f * u)
+            lineTo(18.8f * u, 29.8f * u)
+            quadraticTo(17.7f * u, 27.5f * u, 20.0f * u, 26.5f * u)
+            lineTo(43.5f * u, 16.0f * u)
+            quadraticTo(45.8f * u, 15.0f * u, 47.0f * u, 17.2f * u)
+            lineTo(52f * u, 27f * u)
+            close()
+        }
+        drawPath(
+            path = backLeftFlap,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFFCE6A6), Color(0xFFF2C354)),
+                start = Offset(18f * u, 20f * u),
+                end = Offset(52f * u, 36f * u),
+            ),
+        )
+        drawPath(
+            path = backLeftFlap,
+            color = Color(0xFFFFFBEB).copy(alpha = 0.85f),
+            style = Stroke(width = 0.85f * u, join = StrokeJoin.Round),
+        )
+
+        val backRightFlap = Path().apply {
+            moveTo(52f * u, 27f * u)
+            lineTo(57.2f * u, 17.4f * u)
+            quadraticTo(58.4f * u, 15.2f * u, 60.7f * u, 16.2f * u)
+            lineTo(80.8f * u, 25.4f * u)
+            quadraticTo(83.0f * u, 26.4f * u, 81.9f * u, 28.6f * u)
+            lineTo(76f * u, 38f * u)
+            close()
+        }
+        drawPath(
+            path = backRightFlap,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFF7D16A), Color(0xFFE3AF36)),
+                start = Offset(52f * u, 16f * u),
+                end = Offset(82f * u, 38f * u),
+            ),
+        )
+        drawPath(
+            path = backRightFlap,
+            color = Color(0xFFFFFBEB).copy(alpha = 0.65f),
+            style = Stroke(width = 0.8f * u, join = StrokeJoin.Round),
+        )
+
+        // 3. Exterior Box Body (Front-Left sunlit face & Front-Right shaded face)
+        val frontLeftFace = Path().apply {
+            moveTo(24f * u, 40f * u)
+            lineTo(48f * u, 54f * u)
+            lineTo(48f * u, 74.2f * u)
+            quadraticTo(48f * u, 76.2f * u, 46.2f * u, 75.1f * u)
+            lineTo(26.5f * u, 63.7f * u)
+            quadraticTo(24.5f * u, 62.5f * u, 24.5f * u, 60.2f * u)
+            close()
+        }
+        drawPath(
+            path = frontLeftFace,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFF8D470), Color(0xFFF2C354)),
+                start = Offset(24f * u, 42f * u),
+                end = Offset(48f * u, 75f * u),
+            ),
+        )
+
+        val frontRightFace = Path().apply {
+            moveTo(48f * u, 54f * u)
+            lineTo(76f * u, 38f * u)
+            lineTo(75.5f * u, 58.2f * u)
+            quadraticTo(75.5f * u, 60.5f * u, 73.5f * u, 61.6f * u)
+            lineTo(49.8f * u, 75.2f * u)
+            quadraticTo(48f * u, 76.2f * u, 48f * u, 74.2f * u)
+            close()
+        }
+        drawPath(
+            path = frontRightFace,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFE6B33B), Color(0xFFD29B1E)),
+                start = Offset(48f * u, 54f * u),
+                end = Offset(76f * u, 75f * u),
+            ),
+        )
+
+        // Subtle Crisp White Paper empty label tag on lower Front-Left panel
+        val labelTag = Path().apply {
+            moveTo(28.5f * u, 56.2f * u)
+            lineTo(40.5f * u, 63.1f * u)
+            lineTo(40.5f * u, 68.3f * u)
+            lineTo(28.5f * u, 61.4f * u)
+            close()
+        }
+        drawPath(path = labelTag, color = Color.White.copy(alpha = 0.94f))
+        drawPath(
+            path = labelTag,
+            color = Color(0xFFEBF3FA),
+            style = Stroke(width = 0.65f * u, join = StrokeJoin.Round),
+        )
+        drawLine(
+            color = Color(0xFFD5E3F3),
+            start = Offset(30.6f * u, 59.5f * u),
+            end = Offset(37.6f * u, 63.6f * u),
+            strokeWidth = 1.1f * u,
+            cap = StrokeCap.Round,
+        )
+
+        // Ambient cast shadow beneath folded front flaps on the exterior walls
+        val leftUnderShadow = Path().apply {
+            moveTo(24f * u, 40f * u)
+            lineTo(48f * u, 54f * u)
+            lineTo(44f * u, 61f * u)
+            lineTo(24.3f * u, 49.5f * u)
+            close()
+        }
+        drawPath(path = leftUnderShadow, color = Color(0xFF8C5B05).copy(alpha = 0.14f))
+
+        val rightUnderShadow = Path().apply {
+            moveTo(48f * u, 54f * u)
+            lineTo(76f * u, 38f * u)
+            lineTo(75.7f * u, 47.5f * u)
+            lineTo(52f * u, 61f * u)
+            close()
+        }
+        drawPath(path = rightUnderShadow, color = Color(0xFF704602).copy(alpha = 0.16f))
+
+        // Crisp center corner highlight
+        drawLine(
+            color = Color(0xFFFFF7DC).copy(alpha = 0.55f),
+            start = Offset(48f * u, 54f * u),
+            end = Offset(48f * u, 74.8f * u),
+            strokeWidth = 0.9f * u,
+            cap = StrokeCap.Round,
+        )
+
+        // 4. Front Open Flaps (flared outward & downward, leaving interior wide open)
+        val frontLeftFlap = Path().apply {
+            moveTo(24f * u, 40f * u)
+            lineTo(48f * u, 54f * u)
+            lineTo(40.8f * u, 61.5f * u)
+            quadraticTo(39.1f * u, 63.2f * u, 37.0f * u, 62.0f * u)
+            lineTo(16.2f * u, 49.8f * u)
+            quadraticTo(14.3f * u, 48.7f * u, 15.8f * u, 47.2f * u)
+            close()
+        }
+        drawPath(
+            path = frontLeftFlap,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFFDE49B), Color(0xFFF2C354)),
+                start = Offset(16f * u, 45f * u),
+                end = Offset(44f * u, 62f * u),
+            ),
+        )
+        drawPath(
+            path = frontLeftFlap,
+            color = Color(0xFFFFFBEB).copy(alpha = 0.90f),
+            style = Stroke(width = 0.85f * u, join = StrokeJoin.Round),
+        )
+
+        val frontRightFlap = Path().apply {
+            moveTo(48f * u, 54f * u)
+            lineTo(76f * u, 38f * u)
+            lineTo(83.8f * u, 44.8f * u)
+            quadraticTo(85.4f * u, 46.2f * u, 83.5f * u, 47.3f * u)
+            lineTo(59.2f * u, 61.6f * u)
+            quadraticTo(57.2f * u, 62.8f * u, 55.4f * u, 61.1f * u)
+            close()
+        }
+        drawPath(
+            path = frontRightFlap,
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFFF6CC60), Color(0xFFE4AF38)),
+                start = Offset(48f * u, 44f * u),
+                end = Offset(82f * u, 58f * u),
+            ),
+        )
+        drawPath(
+            path = frontRightFlap,
+            color = Color(0xFFFFFBEB).copy(alpha = 0.72f),
+            style = Stroke(width = 0.85f * u, join = StrokeJoin.Round),
+        )
+
+        // 5. Light-neutral floating empty-space accents cleanly above the open box
+        drawCircle(
+            color = Color(0xFFEBF3FA),
+            radius = 2.4f * u,
+            center = Offset(54.5f * u, 11.8f * u),
+        )
+        drawCircle(
+            color = Color(0xFFCBD5E1),
+            radius = 2.4f * u,
+            center = Offset(54.5f * u, 11.8f * u),
+            style = Stroke(width = 0.8f * u),
+        )
+        drawCircle(
+            color = Color(0xFFF2C354).copy(alpha = 0.65f),
+            radius = 1.6f * u,
+            center = Offset(40.5f * u, 13.2f * u),
+        )
+    }
+}

@@ -59,8 +59,11 @@ import org.json.JSONObject
 fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
     val wsId = uiState.workspaceId
     val scope = rememberCoroutineScope()
+    val canViewDashboard = viewModel.can("dashboard", "view")
     val canViewBuilding = viewModel.can("building", "view")
     val canViewOps = viewModel.can("operations", "view")
+    val canViewTasks = viewModel.can("tasks", "view")
+    val canViewFinance = viewModel.can("finance", "view")
     val canCreateIssue = viewModel.can("operations", "create")
     val canCreateTask = viewModel.can("tasks", "create")
 
@@ -85,12 +88,12 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
         viewModel.refreshPendingTransfer()
         try {
             coroutineScope {
-                val dashDef = async { viewModel.runAuthed { token, api -> api.dashboard(token, wsId) } }
+                val dashDef = if (canViewDashboard) async { runCatching { viewModel.runAuthed { token, api -> api.dashboard(token, wsId) } }.getOrNull() } else null
                 val profDef = if (canViewBuilding) async { runCatching { viewModel.runAuthed { token, api -> api.building(token, wsId) } }.getOrNull() } else null
                 val towersDef = if (canViewBuilding) async { runCatching { viewModel.runAuthed { token, api -> api.towers(token, wsId) } }.getOrElse { emptyList() } } else null
                 val issuesDef = if (canViewOps) async { runCatching { viewModel.runAuthed { token, api -> api.issues(token, wsId) } }.getOrElse { emptyList() } } else null
 
-                val loadedDash = dashDef.await()
+                val loadedDash = dashDef?.await()
                 val loadedProfile = profDef?.await()
                 val loadedTowers = towersDef?.await().orEmpty()
                 val loadedIssues = issuesDef?.await().orEmpty()
@@ -192,6 +195,19 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
             ErrorBanner(error) { error = null }
             InfoBanner(infoMessage) { infoMessage = null }
 
+            if (!canViewDashboard) {
+                BqtCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
+                        Text("Tổng quan theo phân quyền", style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary)
+                        Text(
+                            "Tài khoản của bạn được phân quyền theo nhóm $boardPosition. Các mục được phép truy cập hiển thị ở thanh điều hướng phía dưới.",
+                            style = BqtTheme.typography.bodySm,
+                            color = BqtTheme.colors.text.secondary,
+                        )
+                    }
+                }
+            }
+
             data?.let { d ->
                 // 2. THÔNG TIN CHUNG CHUNG CƯ: Thiết kế nổi bật trên nền background chung cư toàn màn hình
                 val buildingTitle = buildingProfile?.name?.ifBlank { null }
@@ -203,39 +219,47 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
                     d.priorityIssues
                 }
 
-                BuildingOverviewSection(
-                    buildingName = buildingTitle,
-                    buildingAddress = buildingProfile?.address.orEmpty(),
-                    buildingProfile = buildingProfile,
-                    overview = d.building,
-                    towers = towers,
-                    onViewBuilding = { viewModel.selectTab(MainTab.Building) },
-                )
+                if (canViewBuilding) {
+                    BuildingOverviewSection(
+                        buildingName = buildingTitle,
+                        buildingAddress = buildingProfile?.address.orEmpty(),
+                        buildingProfile = buildingProfile,
+                        overview = d.building,
+                        towers = towers,
+                        onViewBuilding = { viewModel.selectTab(MainTab.Building) },
+                    )
+                }
 
                 // 3. SỰ CỐ CẦN THEO DÕI: Box riêng, Xem tất cả, nút Thông báo sự cố
-                IssuesOverviewSection(
-                    openIssues = openIssuesPool,
-                    totalOpenIssuesCount = d.openIssues,
-                    canCreateIssue = canCreateIssue,
-                    onViewAllIssues = { viewModel.openOverlay(OverlayDestination.OperationsIssues) },
-                    onReportIssue = { showReportIssue = true },
-                )
+                if (canViewOps) {
+                    IssuesOverviewSection(
+                        openIssues = openIssuesPool,
+                        totalOpenIssuesCount = d.openIssues,
+                        canCreateIssue = canCreateIssue,
+                        onViewAllIssues = { viewModel.openOverlay(OverlayDestination.OperationsIssues) },
+                        onReportIssue = { showReportIssue = true },
+                    )
+                }
 
                 // 4. CÔNG VIỆC ƯU TIÊN: 2 công việc + nút Thêm công việc ở phía dưới
-                PriorityTasksSection(
-                    summary = d.tasks,
-                    tasks = d.priorityTasks.take(2),
-                    canCreateTask = canCreateTask,
-                    onOpenAllTasks = { viewModel.openOverlay(OverlayDestination.Tasks()) },
-                    onQuickAddTask = { viewModel.openOverlay(OverlayDestination.QuickCapture("task")) },
-                )
+                if (canViewTasks) {
+                    PriorityTasksSection(
+                        summary = d.tasks,
+                        tasks = d.priorityTasks.take(2),
+                        canCreateTask = canCreateTask,
+                        onOpenAllTasks = { viewModel.openOverlay(OverlayDestination.Tasks()) },
+                        onQuickAddTask = { viewModel.openOverlay(OverlayDestination.QuickCapture("task")) },
+                    )
+                }
 
                 // 5. TÀI CHÍNH: Biểu đồ thống kê 3 quỹ + 3 item chi tiết bên dưới
-                d.finance?.let { fin ->
-                    FinanceOverviewChartSection(
-                        finance = fin,
-                        onOpenFinance = { viewModel.selectTab(MainTab.Finance) },
-                    )
+                if (canViewFinance) {
+                    d.finance?.let { fin ->
+                        FinanceOverviewChartSection(
+                            finance = fin,
+                            onOpenFinance = { viewModel.selectTab(MainTab.Finance) },
+                        )
+                    }
                 }
             }
 
