@@ -43,6 +43,7 @@ import com.buildinggovernance.app.ui.designsystem.components.BqtDivider
 import com.buildinggovernance.app.ui.designsystem.components.BqtFilterChip
 import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
+import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
 import com.buildinggovernance.app.ui.designsystem.components.BqtStatusPill
 import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
 import com.buildinggovernance.app.ui.designsystem.components.BqtTone
@@ -62,15 +63,17 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
     val canViewDashboard = viewModel.can("dashboard", "view")
     val canViewBuilding = viewModel.can("building", "view")
     val canViewOps = viewModel.can("operations", "view")
-    val canViewTasks = viewModel.can("tasks", "view")
     val canViewFinance = viewModel.can("finance", "view")
     val canCreateIssue = viewModel.can("operations", "create")
-    val canCreateTask = viewModel.can("tasks", "create")
+    val canCreateMaintenance = viewModel.can("operations", "create")
 
     var data by remember(wsId) { mutableStateOf<DashboardData?>(null) }
     var buildingProfile by remember(wsId) { mutableStateOf<BuildingProfile?>(null) }
     var towers by remember(wsId) { mutableStateOf<List<Tower>>(emptyList()) }
     var allIssues by remember(wsId) { mutableStateOf<List<IssueItem>>(emptyList()) }
+    var maintenanceRecords by remember(wsId) { mutableStateOf<List<MaintenanceRecord>>(emptyList()) }
+    var systems by remember(wsId) { mutableStateOf<List<TechnicalSystem>>(emptyList()) }
+    var assets by remember(wsId) { mutableStateOf<List<AssetItem>>(emptyList()) }
 
     var loading by remember(wsId) { mutableStateOf(true) }
     var savingIssue by remember { mutableStateOf(false) }
@@ -80,6 +83,7 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
     var reloadKey by remember { mutableStateOf(0) }
 
     var showReportIssue by remember { mutableStateOf(false) }
+    var showWorkspaceSwitcher by remember { mutableStateOf(false) }
 
     LaunchedEffect(wsId, reloadKey) {
         if (wsId.isBlank()) return@LaunchedEffect
@@ -92,16 +96,25 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
                 val profDef = if (canViewBuilding) async { runCatching { viewModel.runAuthed { token, api -> api.building(token, wsId) } }.getOrNull() } else null
                 val towersDef = if (canViewBuilding) async { runCatching { viewModel.runAuthed { token, api -> api.towers(token, wsId) } }.getOrElse { emptyList() } } else null
                 val issuesDef = if (canViewOps) async { runCatching { viewModel.runAuthed { token, api -> api.issues(token, wsId) } }.getOrElse { emptyList() } } else null
+                val maintDef = if (canViewOps) async { runCatching { viewModel.runAuthed { token, api -> api.maintenanceRecords(token, wsId) } }.getOrElse { emptyList() } } else null
+                val sysDef = if (canViewOps) async { runCatching { viewModel.runAuthed { token, api -> api.systems(token, wsId) } }.getOrElse { emptyList() } } else null
+                val assetsDef = if (canViewOps) async { runCatching { viewModel.runAuthed { token, api -> api.assets(token, wsId) } }.getOrElse { emptyList() } } else null
 
                 val loadedDash = dashDef?.await()
                 val loadedProfile = profDef?.await()
                 val loadedTowers = towersDef?.await().orEmpty()
                 val loadedIssues = issuesDef?.await().orEmpty()
+                val loadedMaint = maintDef?.await().orEmpty()
+                val loadedSystems = sysDef?.await().orEmpty()
+                val loadedAssets = assetsDef?.await().orEmpty()
 
                 data = loadedDash
                 buildingProfile = loadedProfile
                 towers = loadedTowers
                 allIssues = loadedIssues
+                maintenanceRecords = loadedMaint
+                systems = loadedSystems
+                assets = loadedAssets
             }
         } catch (failure: Exception) {
             error = failure.message ?: "Không thể tải trang chính."
@@ -123,11 +136,11 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
     val boardPosition = ws?.resolvedBoardPosition?.ifBlank { null }
         ?: currentMember?.resolvedBoardPosition?.ifBlank { null }
         ?: roleLabel(role)
-    val isSystemAdmin = (ws?.isAdmin ?: false) || (currentMember?.isSystemAdmin == true) || role == "owner" || role == "admin"
+    val isSystemAdmin = (ws?.isAdmin ?: false) || (currentMember?.isSystemAdmin == true)
     val greeting = timeGreeting(ws?.timezone.orEmpty())
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val headerSpacer = ((maxHeight * 0.25f - 24.dp).coerceAtLeast(110.dp)) * 2f / 3f
+        val headerSpacer = (maxHeight / 3f - 64.dp).coerceAtLeast(140.dp)
         HomeScreenBackdrop(
             settings = uiState.homeWallpaper,
             modifier = Modifier.matchParentSize(),
@@ -185,6 +198,8 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
 
             Spacer(Modifier.height(if (pendingTransfer != null) BqtTheme.spacing.space2 else headerSpacer))
 
+            val allWorkspaces = uiState.me?.workspaces.orEmpty()
+
             if (loading) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth(),
@@ -227,10 +242,15 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
                         overview = d.building,
                         towers = towers,
                         onViewBuilding = { viewModel.selectTab(MainTab.Building) },
+                        onSwitchWorkspace = if (isSystemAdmin && allWorkspaces.size > 1 && ws != null) {
+                            { showWorkspaceSwitcher = true }
+                        } else {
+                            null
+                        },
                     )
                 }
 
-                // 3. SỰ CỐ CẦN THEO DÕI: Box riêng, Xem tất cả, nút Thông báo sự cố
+                // 3. SỰ CỐ CẦN THEO DÕI: Box riêng, Xem hết, nút Thông báo sự cố
                 if (canViewOps) {
                     IssuesOverviewSection(
                         openIssues = openIssuesPool,
@@ -241,14 +261,15 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
                     )
                 }
 
-                // 4. CÔNG VIỆC ƯU TIÊN: 2 công việc + nút Thêm công việc ở phía dưới
-                if (canViewTasks) {
-                    PriorityTasksSection(
-                        summary = d.tasks,
-                        tasks = d.priorityTasks.take(2),
-                        canCreateTask = canCreateTask,
-                        onOpenAllTasks = { viewModel.openOverlay(OverlayDestination.Tasks()) },
-                        onQuickAddTask = { viewModel.openOverlay(OverlayDestination.QuickCapture("task")) },
+                // 4. BẢO TRÌ SỬA CHỮA: hiển thị 1 lịch được tạo gần nhất + nút Thêm lịch bảo trì sửa chữa
+                if (canViewOps) {
+                    MaintenanceOverviewSection(
+                        records = maintenanceRecords,
+                        systems = systems,
+                        assets = assets,
+                        canCreateMaintenance = canCreateMaintenance,
+                        onViewAllMaintenance = { viewModel.openOverlay(OverlayDestination.Tasks(includeMaintenance = true)) },
+                        onAddMaintenance = { viewModel.openOverlay(OverlayDestination.MaintenanceCreate()) },
                     )
                 }
 
@@ -265,6 +286,23 @@ fun HomeScreen(uiState: AppUiState, viewModel: AppViewModel) {
 
             Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (showWorkspaceSwitcher) {
+        WorkspaceSwitcherBottomSheet(
+            workspaces = uiState.me?.workspaces.orEmpty(),
+            selectedId = wsId,
+            onSelect = { chosen ->
+                showWorkspaceSwitcher = false
+                viewModel.selectWorkspace(chosen.id)
+                AppToastController.show("Đã chuyển sang ${chosen.name}.")
+            },
+            onManageAll = {
+                showWorkspaceSwitcher = false
+                viewModel.openOverlay(OverlayDestination.AdminBuildingInfo)
+            },
+            onDismiss = { showWorkspaceSwitcher = false },
+        )
     }
 
     if (showReportIssue) {
@@ -363,7 +401,7 @@ private fun HomeHeaderSection(
                     bg = pillBgColor,
                     fg = pillFgColor,
                 )
-                if (isSystemAdmin) {
+                if (isSystemAdmin && boardPosition != "Admin chung") {
                     BqtStatusPill(
                         text = "Admin",
                         tone = BqtTone.Warning,
@@ -382,6 +420,7 @@ private fun BuildingOverviewSection(
     overview: DashboardBuildingOverview,
     towers: List<Tower>,
     onViewBuilding: () -> Unit,
+    onSwitchWorkspace: (() -> Unit)? = null,
 ) {
     val totalResidentialArea = if (towers.isNotEmpty()) {
         towers.sumOf { it.residentialAreaSqm ?: 0.0 }
@@ -420,7 +459,15 @@ private fun BuildingOverviewSection(
         shadowElevation = BqtTheme.elevation.raised,
         border = androidx.compose.foundation.BorderStroke(BqtTheme.strokes.card, colors.brand.primary.copy(alpha = 0.16f)),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier.padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 16.dp,
+                bottom = if (onSwitchWorkspace != null) 0.dp else 16.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -600,6 +647,29 @@ private fun BuildingOverviewSection(
                     }
                 }
             }
+
+            if (onSwitchWorkspace != null) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    BqtDivider()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(BqtTheme.radius.smShape)
+                            .clickable(onClick = onSwitchWorkspace)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Xem chung cư khác",
+                            style = BqtTheme.typography.labelBtn,
+                            color = colors.brand.primary,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -626,7 +696,7 @@ private fun IssuesOverviewSection(
                 color = colors.text.primary,
             )
             TextButton(onClick = onViewAllIssues, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("Xem tất cả", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
+                Text("Xem hết", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
                 Spacer(Modifier.width(2.dp))
                 Icon(BqtIcons.ChevronRight.line, contentDescription = null, tint = colors.brand.primary, modifier = Modifier.size(18.dp))
             }
@@ -695,55 +765,60 @@ private fun IssuesOverviewSection(
 }
 
 @Composable
-private fun PriorityTasksSection(
-    summary: DashboardTasksSummary,
-    tasks: List<TaskItem>,
-    canCreateTask: Boolean,
-    onOpenAllTasks: () -> Unit,
-    onQuickAddTask: () -> Unit,
+private fun MaintenanceOverviewSection(
+    records: List<MaintenanceRecord>,
+    systems: List<TechnicalSystem>,
+    assets: List<AssetItem>,
+    canCreateMaintenance: Boolean,
+    onViewAllMaintenance: () -> Unit,
+    onAddMaintenance: () -> Unit,
 ) {
     val colors = BqtTheme.colors
+    val openRecords = records.filter { it.status in listOf("planned", "in_progress") }
+    val overdueCount = openRecords.count { isMaintenanceOverdue(it) }
+    val latestRecord = records.firstOrNull()
+
     BqtCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
-                Text("Công việc ưu tiên", style = BqtTheme.typography.titleCard, color = colors.text.primary)
+            Column(Modifier.weight(1f)) {
+                Text("Bảo trì sửa chữa", style = BqtTheme.typography.titleCard, color = colors.text.primary)
                 Text(
-                    "Đang mở: ${summary.open} · Quá hạn: ${summary.overdue}",
+                    "Đang mở: ${openRecords.size} · Quá hạn: $overdueCount",
                     style = BqtTheme.typography.bodySm.tabular(),
-                    color = if (summary.overdue > 0) colors.status.danger.onSubtle else colors.text.secondary,
+                    color = if (overdueCount > 0) colors.status.danger.onSubtle else colors.text.secondary,
                 )
             }
-            TextButton(onClick = onOpenAllTasks, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-                Text("Xem tất cả", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
+            TextButton(onClick = onViewAllMaintenance, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("Xem hết", style = BqtTheme.typography.labelBtn, color = colors.brand.primary)
                 Spacer(Modifier.width(2.dp))
                 Icon(BqtIcons.ChevronRight.line, contentDescription = null, tint = colors.brand.primary, modifier = Modifier.size(18.dp))
             }
         }
 
-        if (tasks.isEmpty()) {
+        if (latestRecord == null) {
             Text(
-                "Hiện không có công việc nào cần thực hiện.",
+                "Chưa có lịch bảo trì, sửa chữa nào.",
                 style = BqtTheme.typography.bodySm,
                 color = colors.text.secondary,
             )
         } else {
-            tasks.forEachIndexed { index, task ->
-                TaskPrioritySummaryRow(task = task, onClick = onOpenAllTasks)
-                if (index < tasks.lastIndex) {
-                    BqtDivider()
-                }
-            }
+            MaintenanceFollowUpSummaryRow(
+                record = latestRecord,
+                systemName = resolveSystemName(latestRecord.systemId, latestRecord.assetId, systems, assets),
+                showChevron = true,
+                showOriginBadge = false,
+                onClick = onViewAllMaintenance,
+            )
         }
 
-        if (canCreateTask) {
-            BqtButton(
-                text = "Thêm công việc",
-                onClick = onQuickAddTask,
-                variant = BqtButtonVariant.SubtleTonal,
+        if (canCreateMaintenance) {
+            BqtSecondaryButton(
+                text = "Thêm lịch bảo trì sửa chữa",
+                onClick = onAddMaintenance,
                 leadingIcon = BqtIcons.PlusCircle.line,
                 fullWidth = true,
             )
@@ -1138,4 +1213,98 @@ private fun ReportIssueFromHomeDialog(
             )
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WorkspaceSwitcherBottomSheet(
+    workspaces: List<WorkspaceInfo>,
+    selectedId: String,
+    onSelect: (WorkspaceInfo) -> Unit,
+    onManageAll: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    BqtModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(
+                    start = BqtTheme.spacing.space5,
+                    end = BqtTheme.spacing.space5,
+                    top = BqtTheme.spacing.space2,
+                    bottom = BqtTheme.spacing.space5,
+                ),
+            verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Chọn chung cư (${workspaces.size})",
+                    style = BqtTheme.typography.headingSection,
+                    color = BqtTheme.colors.text.primary,
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.bqtMinTouchTarget()) {
+                    Icon(AppIcons.Close, contentDescription = "Đóng", tint = BqtTheme.colors.text.secondary)
+                }
+            }
+            workspaces.forEach { item ->
+                val isSelected = item.id == selectedId
+                Surface(
+                    onClick = { onSelect(item) },
+                    shape = BqtTheme.radius.lgShape,
+                    color = if (isSelected) BqtTheme.colors.brand.primarySubtle else BqtTheme.colors.surface.surfaceSubtle,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else BqtTheme.strokes.card,
+                        color = if (isSelected) BqtTheme.colors.brand.primary else BqtTheme.colors.border.default,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(BqtTheme.spacing.space3),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+                    ) {
+                        Icon(
+                            imageVector = BqtIcons.Building.solid,
+                            contentDescription = null,
+                            tint = if (isSelected) BqtTheme.colors.brand.primary else BqtTheme.colors.text.secondary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = item.name,
+                                style = BqtTheme.typography.titleCard,
+                                color = BqtTheme.colors.text.primary,
+                            )
+                            Text(
+                                text = if (item.resolvedBoardPosition == "Admin chung") {
+                                    "Truy cập với quyền Admin chung"
+                                } else {
+                                    "Vai trò BQT: ${item.resolvedBoardPosition}"
+                                },
+                                style = BqtTheme.typography.bodySm,
+                                color = BqtTheme.colors.text.secondary,
+                            )
+                        }
+                        if (isSelected) {
+                            BqtStatusPill("Đang chọn", BqtTone.Brand)
+                        }
+                    }
+                }
+            }
+            BqtSecondaryButton(
+                text = "Quản lý chung cư & Tạo mới",
+                onClick = onManageAll,
+                fullWidth = true,
+            )
+        }
+    }
 }

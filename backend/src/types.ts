@@ -57,7 +57,7 @@ export interface WorkspaceMembership {
   workspace_id: string;
   user_id: string;
   role: WorkspaceRole;
-  status: "active" | "suspended";
+  status: "active" | "suspended" | "dismissed";
   board_position?: BoardPosition;
   is_system_admin?: boolean;
   pending_connection?: boolean;

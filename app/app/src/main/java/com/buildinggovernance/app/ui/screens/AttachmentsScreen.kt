@@ -1,9 +1,6 @@
 package com.buildinggovernance.app.ui.screens
 
-import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -13,7 +10,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.buildinggovernance.app.model.AttachmentItem
 import com.buildinggovernance.app.ui.AppUiState
 import com.buildinggovernance.app.ui.AppViewModel
@@ -30,11 +26,7 @@ import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-
-private const val maxAttachmentBytes = 10 * 1024 * 1024
-private val supportedAttachmentTypes = setOf("image/jpeg", "image/png", "image/webp", "application/pdf")
 
 @Composable
 fun AttachmentsScreen(
@@ -153,7 +145,7 @@ fun AttachmentsScreen(
                     title = if (uploading) "Đang tải tệp lên (${(uploadProgress * 100).toInt()}%)..." else "Tải lên chứng từ / Tài liệu",
                     subtitle = "Hỗ trợ JPG, PNG, WebP, PDF (tối đa 10 MB)",
                     onClick = if (!uploading && downloadId == null) {
-                        { uploadPicker.launch(supportedAttachmentTypes.toTypedArray()) }
+                        { uploadPicker.launch(SUPPORTED_ATTACHMENT_TYPES.toTypedArray()) }
                     } else null,
                 )
             }
@@ -229,31 +221,4 @@ fun AttachmentsScreen(
             onDismiss = { deleteTarget = null },
         )
     }
-}
-
-private data class PickedAttachment(val fileName: String, val contentType: String, val bytes: ByteArray)
-
-private fun readPickedAttachment(context: Context, uri: Uri): PickedAttachment {
-    val resolver = context.contentResolver
-    var fileName = ""
-    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-        if (cursor.moveToFirst()) fileName = cursor.getString(0).orEmpty()
-    }
-    if (fileName.isBlank()) fileName = "attachment"
-    val contentType = resolver.getType(uri)?.substringBefore(';')?.lowercase()
-        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
-        ?: throw IOException("Không xác định được định dạng tệp.")
-    if (contentType !in supportedAttachmentTypes) throw IOException("Chỉ hỗ trợ ảnh JPEG, PNG, WebP và PDF.")
-    val output = ByteArrayOutputStream()
-    resolver.openInputStream(uri)?.use { input ->
-        val buffer = ByteArray(16 * 1024)
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) break
-            if (output.size() + count > maxAttachmentBytes) throw IOException("Tệp đính kèm tối đa 10 MB.")
-            output.write(buffer, 0, count)
-        }
-    } ?: throw IOException("Không thể đọc tệp đã chọn.")
-    if (output.size() == 0) throw IOException("Tệp đang trống.")
-    return PickedAttachment(fileName, contentType, output.toByteArray())
 }

@@ -51,6 +51,7 @@ import com.buildinggovernance.app.ui.designsystem.components.BqtSubtleBox
 import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
 import com.buildinggovernance.app.ui.designsystem.components.BqtTone
 import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
+import com.buildinggovernance.app.ui.designsystem.illustrations.BqtEmptyStateVariant
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
 import com.buildinggovernance.app.ui.designsystem.tokens.tabular
@@ -342,21 +343,11 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                                 }
                             },
                     )
-                    Surface(
-                        shape = BqtTheme.radius.mdShape,
-                        color = if (filterCriteria.activeCount > 0) colors.brand.primarySubtle else colors.surface.surfaceSubtle,
-                        border = BorderStroke(
-                            BqtTheme.strokes.card,
-                            if (filterCriteria.activeCount > 0) colors.brand.primary else colors.border.strong,
-                        ),
-                    ) {
-                        FilterIconButtonWithBadge(
-                            activeCount = filterCriteria.activeCount,
-                            contentDescription = "Lọc căn hộ",
-                            modifier = Modifier.size(BqtTheme.sizes.inputHeight),
-                            onClick = { showFilterSheet = true },
-                        )
-                    }
+                    FilterIconButtonWithBadge(
+                        activeCount = filterCriteria.activeCount,
+                        contentDescription = "Lọc căn hộ",
+                        onClick = { showFilterSheet = true },
+                    )
                     if (isSearchMode) {
                         TextButton(
                             onClick = {
@@ -473,10 +464,7 @@ fun BuildingScreen(uiState: AppUiState, viewModel: AppViewModel) {
                     }
                     if (searchMatchedApts.isEmpty()) {
                         item {
-                            EmptyStateCard(
-                                "Không tìm thấy căn hộ phù hợp",
-                                "Thử nhập mã căn hộ (vd: 301-B1) hoặc tên liên hệ cư dân.",
-                            )
+                            EmptyStateCard(variant = BqtEmptyStateVariant.Search)
                         }
                     } else {
                         items(searchMatchedApts, key = { "search_${it.id}" }) { apt ->
@@ -939,6 +927,7 @@ fun TowerDetailScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2178,6 +2167,7 @@ fun ApartmentFormScreen(
         Column(
             modifier = Modifier
                 .weight(1f)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2816,7 +2806,8 @@ private fun ApartmentFilterBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

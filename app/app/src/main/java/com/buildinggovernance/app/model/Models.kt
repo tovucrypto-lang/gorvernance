@@ -67,14 +67,18 @@ data class WorkspaceInfo(
 ) {
     val resolvedBoardPosition: String
         get() = boardPosition.ifBlank {
-            when (role) {
-                "owner" -> "Trưởng ban"
-                "admin" -> "Phó ban"
+            when {
+                isSystemAdmin -> "Admin chung"
+                role == "owner" -> "Trưởng ban"
+                role == "admin" -> "Phó ban"
                 else -> "Thành viên"
             }
         }
 
-    val isAdmin: Boolean get() = isSystemAdmin || role == "owner" || role == "admin"
+    val isAdmin: Boolean get() = isSystemAdmin
+
+    val canAssignTasks: Boolean
+        get() = isAdmin || normalizePermissionRole(resolvedBoardPosition) in listOf("Trưởng ban", "Phó ban")
 
     fun can(module: String, action: String): Boolean {
         if (isAdmin) return true
@@ -100,6 +104,7 @@ data class WorkspaceMember(
     val isSystemAdmin: Boolean = false,
     val pendingConnection: Boolean = false,
     val apartmentCode: String = "",
+    val workspaceName: String = "",
 ) {
     val label: String get() = displayName.ifBlank { email.ifBlank { userId.take(8) + "…" } }
     val resolvedBoardPosition: String

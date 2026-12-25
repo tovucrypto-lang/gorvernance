@@ -565,7 +565,7 @@ async function handleQuickCapture(context: DomainContext, itemId?: string, subAc
 
   if (method === "GET" && !itemId) {
     const membership = await requireMembership(context.env, context.accessToken, context.user, context.workspaceId);
-    if (membership.role !== "owner" && membership.role !== "admin" && !membership.is_system_admin) {
+    if (!membership.is_system_admin) {
       try {
         await requireDomainPermission(context, "tasks", "view");
       } catch {
@@ -1108,7 +1108,7 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
       return json({ building: rows[0] ?? null });
     }
     if (method === "PUT" || method === "PATCH") {
-      if (!actor.is_system_admin && actor.role !== "owner" && actor.role !== "admin") {
+      if (!actor.is_system_admin) {
         throw new ApiError(403, "admin_required", "Chỉ tài khoản Admin mới được cập nhật thông tin vận hành và chung cư.");
       }
       const body = await readJson(context.request);
@@ -1135,8 +1135,8 @@ export async function handleDomainRoute(context: DomainContext): Promise<Respons
   if (resourceName === "audit" && suffixSegments.length === 1) {
     if (method !== "GET") throw new ApiError(405, "method_not_allowed", "Nhật ký chỉ hỗ trợ đọc.");
     const membership = await requireDomainPermission(context, "dashboard", "view");
-    if (membership.role !== "owner" && membership.role !== "admin" && !membership.is_system_admin) {
-      throw new ApiError(403, "admin_required", "Nhật ký chỉ dành cho Owner/Admin.");
+    if (!membership.is_system_admin) {
+      throw new ApiError(403, "admin_required", "Nhật ký chỉ dành cho Admin hệ thống.");
     }
     const requestedLimit = Number(context.url.searchParams.get("limit") ?? "100");
     const limit = Number.isInteger(requestedLimit) ? Math.max(1, Math.min(200, requestedLimit)) : 100;

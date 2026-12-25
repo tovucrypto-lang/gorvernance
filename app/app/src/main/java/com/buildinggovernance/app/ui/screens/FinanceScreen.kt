@@ -46,10 +46,12 @@ import com.buildinggovernance.app.ui.AppViewModel
 import com.buildinggovernance.app.ui.OverlayDestination
 import com.buildinggovernance.app.ui.components.*
 import com.buildinggovernance.app.ui.designsystem.components.*
+import com.buildinggovernance.app.ui.designsystem.illustrations.BqtEmptyStateVariant
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
 import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import com.buildinggovernance.app.ui.theme.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -134,6 +136,7 @@ fun FinanceScreen(uiState: AppUiState, viewModel: AppViewModel) {
         try {
             summary = viewModel.runAuthed { t, a -> a.financeSummary(t, wsId, year) }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             error = e.message ?: "Không thể tải số liệu tài chính."
         } finally {
             loading = false
@@ -297,15 +300,15 @@ private fun MaintenanceFundOverviewCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space4),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FinanceDonutChart(
                     slices = slices,
                     centerTopText = formatPercentVi(usagePct),
                     centerBottomText = "Đã chi",
-                    size = 108.dp,
-                    strokeWidth = 16.dp,
+                    size = 126.dp,
+                    strokeWidth = 18.dp,
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
                     MaintenanceLegendMetric(
@@ -346,7 +349,7 @@ private fun BoardFundOverviewCard(
     val spent = fund?.totalExpense ?: 0L
     val pending = fund?.pendingExpense ?: 0L
     val remaining = balance - pending
-    val totalPool = ((fund?.openingBalance ?: 0L) + (fund?.totalIncome ?: 0L)).coerceAtLeast(spent + balance)
+    val totalPool = ((fund?.openingBalance ?: 0L) + (fund?.totalIncome ?: 0L)).coerceAtLeast(spent)
     val spentPct = calcPercent(spent, totalPool)
     val progressRatio = if (totalPool > 0L) (spent.toFloat() / totalPool.toFloat()).coerceIn(0f, 1f) else 0f
     val progressColor = if (spentPct >= 90.0) colors.status.danger.solid else colors.chart.expense
@@ -489,7 +492,6 @@ fun FinanceFundDetailScreen(
     var filterCriteria by remember(wsId, fundKind) { mutableStateOf(FundFilterCriteria()) }
     var showFilterSheet by remember { mutableStateOf(false) }
 
-    var showOpeningDialog by remember { mutableStateOf(false) }
     var detailTx by remember { mutableStateOf<FundTransaction?>(null) }
     var deleteTx by remember { mutableStateOf<FundTransaction?>(null) }
 
@@ -517,6 +519,7 @@ fun FinanceFundDetailScreen(
                     }
                     info = "Đã xuất tệp CSV giao dịch quỹ."
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     error = e.message ?: "Không thể xuất CSV."
                 }
             }
@@ -535,6 +538,7 @@ fun FinanceFundDetailScreen(
                 transactions = txDef.await()
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             error = e.message ?: "Không thể tải chi tiết quỹ."
         } finally {
             loading = false
@@ -586,15 +590,7 @@ fun FinanceFundDetailScreen(
             title = fundKindLabel(fundKind),
             onBack = onBack,
             actions = {
-                if (canExport) {
-                    BqtSmallActionButton(
-                        text = "CSV",
-                        onClick = { exportPicker.launch("giao-dich-$fundKind.csv") },
-                        tone = BqtTone.Neutral,
-                    )
-                }
                 if (canCreate && fund != null) {
-                    if (canExport) Spacer(Modifier.width(BqtTheme.spacing.space2))
                     BqtSmallActionButton(
                         text = "+ Giao dịch",
                         onClick = { viewModel.openOverlay(OverlayDestination.FundTransactionCreate(fund)) },
@@ -631,7 +627,7 @@ fun FinanceFundDetailScreen(
                     val totalExpense = fund?.totalExpense ?: 0L
                     val pendingExpense = fund?.pendingExpense ?: 0L
                     val remaining = balance - pendingExpense
-                    val totalPool = ((fund?.openingBalance ?: 0L) + (fund?.totalIncome ?: 0L)).coerceAtLeast(totalExpense + balance)
+                    val totalPool = ((fund?.openingBalance ?: 0L) + (fund?.totalIncome ?: 0L)).coerceAtLeast(totalExpense)
                     val expensePct = calcPercent(totalExpense, totalPool)
                     val remainPct = calcPercent(remaining.coerceAtLeast(0L), totalPool)
                     val slices = buildList {
@@ -644,15 +640,15 @@ fun FinanceFundDetailScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
+                                horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space5),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 FinanceDonutChart(
                                     slices = slices,
                                     centerTopText = formatPercentVi(remainPct),
                                     centerBottomText = "Còn lại",
-                                    size = 114.dp,
-                                    strokeWidth = 17.dp,
+                                    size = 138.dp,
+                                    strokeWidth = 20.dp,
                                 )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
                                     MaintenanceLegendMetric(
@@ -676,33 +672,42 @@ fun FinanceFundDetailScreen(
                                 }
                             }
 
-                            BqtDivider()
+                            if (pendingExpense > 0L) {
+                                Text(
+                                    text = "Chờ duyệt: ${formatVnd(pendingExpense)}",
+                                    style = BqtTheme.typography.bodySm.tabular(),
+                                    color = colors.text.secondary,
+                                )
+                            }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        "Đầu kỳ (${formatDate(fund?.openingBalanceDate.orEmpty())}): ${formatVnd(fund?.openingBalance ?: 0L)}",
-                                        style = BqtTheme.typography.bodySm.tabular(),
-                                        color = colors.text.secondary,
-                                    )
-                                    Text(
-                                        "Tổng thu trong kỳ: ${formatVnd(fund?.totalIncome ?: 0L)}" +
-                                            (if (pendingExpense > 0L) " · Chờ duyệt: ${formatVnd(pendingExpense)}" else ""),
-                                        style = BqtTheme.typography.bodySm.tabular(),
-                                        color = colors.text.secondary,
-                                    )
-                                }
-                                if (canUpdate && fund != null) {
-                                    Spacer(Modifier.width(BqtTheme.spacing.space2))
-                                    BqtSmallActionButton(
-                                        text = "Sửa đầu kỳ",
-                                        onClick = { showOpeningDialog = true },
-                                        tone = BqtTone.Brand,
-                                    )
+                            if (canExport) {
+                                BqtDivider()
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(BqtTheme.radius.smShape)
+                                            .clickable { exportPicker.launch("sao-ke-$fundKind.csv") }
+                                            .padding(horizontal = BqtTheme.spacing.space3, vertical = BqtTheme.spacing.space1),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.Download,
+                                            contentDescription = null,
+                                            tint = colors.brand.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Tải sao kê",
+                                            style = BqtTheme.typography.labelBtn,
+                                            color = colors.brand.primary,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -710,14 +715,14 @@ fun FinanceFundDetailScreen(
                 }
             }
 
-            // Tiêu đề + Tìm kiếm & Lọc nằm trong Lịch sử giao dịch
+            // Tiêu đề + Tìm kiếm & Lọc nằm trong Lịch sử thu chi
             item {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
                 ) {
                     Text(
-                        "Lịch sử giao dịch thu chi (${filteredTransactions.size})",
+                        "Lịch sử thu chi (${filteredTransactions.size})",
                         style = BqtTheme.typography.titleCard,
                         color = BqtTheme.colors.text.primary,
                     )
@@ -759,21 +764,13 @@ fun FinanceFundDetailScreen(
                                     }
                                 },
                         )
-                        Surface(
-                            shape = BqtTheme.radius.mdShape,
-                            color = if (filterCriteria.activeCount > 0) BqtTheme.colors.brand.primarySubtle else BqtTheme.colors.surface.surface,
-                            border = BorderStroke(
-                                BqtTheme.strokes.card,
-                                if (filterCriteria.activeCount > 0) BqtTheme.colors.brand.primary else BqtTheme.colors.border.default,
-                            ),
-                        ) {
-                            FilterIconButtonWithBadge(
-                                activeCount = filterCriteria.activeCount,
-                                contentDescription = "Lọc giao dịch",
-                                modifier = Modifier.size(BqtTheme.sizes.inputHeight),
-                                onClick = { showFilterSheet = true },
-                            )
-                        }
+                        FilterIconButtonWithBadge(
+                            activeCount = filterCriteria.activeCount,
+                            contentDescription = "Lọc giao dịch",
+                            containerColor = if (filterCriteria.activeCount > 0) BqtTheme.colors.brand.primarySubtle else BqtTheme.colors.surface.surface,
+                            borderColor = if (filterCriteria.activeCount > 0) BqtTheme.colors.brand.primary else BqtTheme.colors.border.default,
+                            onClick = { showFilterSheet = true },
+                        )
                         if (isSearchMode) {
                             TextButton(
                                 onClick = {
@@ -912,8 +909,11 @@ fun FinanceFundDetailScreen(
             } else if (filteredTransactions.isEmpty()) {
                 item {
                     EmptyStateCard(
-                        "Chưa có giao dịch phù hợp",
-                        "Thử thay đổi bộ lọc, từ khóa tìm kiếm hoặc ghi nhận giao dịch mới.",
+                        variant = if (searchQuery.isNotBlank()) {
+                            BqtEmptyStateVariant.Search
+                        } else {
+                            BqtEmptyStateVariant.Transactions
+                        },
                     )
                 }
             } else {
@@ -951,35 +951,6 @@ fun FinanceFundDetailScreen(
                 showFilterSheet = false
             },
             onDismiss = { showFilterSheet = false },
-        )
-    }
-
-    if (showOpeningDialog && fund != null) {
-        OpeningBalanceDialog(
-            title = "Số dư đầu kỳ · ${fundKindLabel(fund.kind)}",
-            initialBalance = fund.openingBalance,
-            initialDate = fund.openingBalanceDate,
-            onDismiss = { showOpeningDialog = false },
-            onSave = { newBal, newDate ->
-                showOpeningDialog = false
-                scope.launch {
-                    saving = true; error = null; info = null
-                    try {
-                        viewModel.runAuthed { t, a ->
-                            a.updateFund(
-                                t, wsId, fund.id, fund.updatedAt,
-                                JSONObject().put("opening_balance", newBal).put("opening_balance_date", newDate),
-                            )
-                        }
-                        info = "Đã cập nhật số dư đầu kỳ."
-                        reloadKey += 1
-                    } catch (e: Exception) {
-                        error = e.message ?: "Không thể cập nhật số dư đầu kỳ."
-                    } finally {
-                        saving = false
-                    }
-                }
-            },
         )
     }
 
@@ -1022,6 +993,7 @@ fun FinanceFundDetailScreen(
                         info = "Đã xóa mềm giao dịch."
                         reloadKey += 1
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         error = e.message ?: "Không thể xóa giao dịch."
                     } finally {
                         saving = false
@@ -1052,7 +1024,13 @@ private fun FundTransactionFilterBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = BqtTheme.spacing.space5, vertical = BqtTheme.spacing.space2),
+                .navigationBarsPadding()
+                .padding(
+                    start = BqtTheme.spacing.space5,
+                    end = BqtTheme.spacing.space5,
+                    top = BqtTheme.spacing.space2,
+                    bottom = BqtTheme.spacing.space4,
+                ),
             verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1179,6 +1157,7 @@ fun FinanceMaintenanceDetailScreen(
     var limitHistory by remember(wsId) { mutableStateOf<List<MaintenanceLimitHistoryEntry>>(emptyList()) }
     var balanceHistory by remember(wsId) { mutableStateOf<List<MaintenanceBalanceHistoryEntry>>(emptyList()) }
     var spendingList by remember(wsId) { mutableStateOf<List<MaintenanceSpending>>(emptyList()) }
+    var systems by remember(wsId) { mutableStateOf<List<TechnicalSystem>>(emptyList()) }
     var statusFilter by remember { mutableStateOf("") }
 
     var loading by remember(wsId) { mutableStateOf(true) }
@@ -1213,6 +1192,7 @@ fun FinanceMaintenanceDetailScreen(
                     }
                     info = "Đã xuất tệp CSV Quỹ bảo trì năm $year."
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     error = e.message ?: "Không thể xuất CSV."
                 }
             }
@@ -1236,13 +1216,19 @@ fun FinanceMaintenanceDetailScreen(
                         .getOrDefault(emptyList())
                 }
                 val spDef = async { viewModel.runAuthed { t, a -> a.maintenanceSpending(t, wsId) } }
+                val sysDef = async {
+                    runCatching { viewModel.runAuthed { t, a -> a.systems(t, wsId) } }
+                        .getOrDefault(emptyList())
+                }
                 summary = sumDef.await()
                 limits = limDef.await()
                 limitHistory = limHistDef.await()
                 balanceHistory = balHistDef.await()
                 spendingList = spDef.await()
+                systems = sysDef.await()
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             error = e.message ?: "Không thể tải dữ liệu Quỹ bảo trì."
         } finally {
             loading = false
@@ -1268,21 +1254,12 @@ fun FinanceMaintenanceDetailScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Appbar có button Export (CSV) và Thêm khoản chi
+        // Appbar gồm tiêu đề Quỹ bảo trì và nút Thêm khoản chi
         FinanceTopBar(
             title = "Quỹ bảo trì",
             onBack = onBack,
             actions = {
-                if (canExport) {
-                    BqtSmallActionButton(
-                        text = "CSV",
-                        leadingIcon = AppIcons.Export,
-                        onClick = { exportPicker.launch("chi-bao-tri-$year.csv") },
-                        tone = BqtTone.Neutral,
-                    )
-                }
                 if (canCreate) {
-                    if (canExport) Spacer(Modifier.width(BqtTheme.spacing.space2))
                     BqtSmallActionButton(
                         text = "+ Khoản chi",
                         onClick = { viewModel.openOverlay(OverlayDestination.MaintenanceSpendingCreate(year)) },
@@ -1333,21 +1310,20 @@ fun FinanceMaintenanceDetailScreen(
                                 )
                             }
                             if (canUpdate && !maint?.fundId.isNullOrBlank()) {
-                                Surface(
-                                    color = colors.brand.primarySubtle,
-                                    shape = BqtTheme.radius.mdShape,
-                                    border = BorderStroke(BqtTheme.strokes.card, colors.brand.primary.copy(alpha = 0.25f)),
-                                ) {
-                                    IconButton(
-                                        enabled = !saving,
-                                        onClick = { showFundBalanceSheet = true },
-                                        modifier = Modifier.bqtMinTouchTarget(),
-                                    ) {
-                                        Icon(AppIcons.Edit, contentDescription = "Cập nhật số dư", tint = colors.brand.primary)
-                                    }
-                                }
+                                BqtCircleIconButton(
+                                    icon = AppIcons.Edit,
+                                    contentDescription = "Cập nhật số dư",
+                                    enabled = !saving,
+                                    onClick = { showFundBalanceSheet = true },
+                                )
                             }
                         }
+
+                        Text(
+                            text = "Số dư do kế toán cập nhật, không liên quan đến các khoản thu, chi, lãi gửi thực tế theo tài khoản ngân hàng",
+                            style = BqtTheme.typography.captionNav,
+                            color = colors.text.tertiary,
+                        )
 
                         BqtDivider()
                         Row(
@@ -1390,23 +1366,12 @@ fun FinanceMaintenanceDetailScreen(
                         ) {
                             Text("Kế hoạch năm $year", style = BqtTheme.typography.headingSection, color = colors.text.primary)
                             if ((yearLimit == null && canCreate) || (yearLimit != null && canUpdate)) {
-                                Surface(
-                                    color = colors.brand.primarySubtle,
-                                    shape = BqtTheme.radius.mdShape,
-                                    border = BorderStroke(BqtTheme.strokes.card, colors.brand.primary.copy(alpha = 0.25f)),
-                                ) {
-                                    IconButton(
-                                        enabled = !saving,
-                                        onClick = { showLimitSheet = true },
-                                        modifier = Modifier.bqtMinTouchTarget(),
-                                    ) {
-                                        Icon(
-                                            AppIcons.Edit,
-                                            contentDescription = if (yearLimit == null) "Thiết lập hạn mức năm $year" else "Sửa hạn mức năm $year",
-                                            tint = colors.brand.primary,
-                                        )
-                                    }
-                                }
+                                BqtCircleIconButton(
+                                    icon = AppIcons.Edit,
+                                    contentDescription = if (yearLimit == null) "Thiết lập hạn mức năm $year" else "Sửa hạn mức năm $year",
+                                    enabled = !saving,
+                                    onClick = { showLimitSheet = true },
+                                )
                             }
                         }
 
@@ -1442,25 +1407,52 @@ fun FinanceMaintenanceDetailScreen(
 
                         BqtDivider()
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(BqtTheme.radius.smShape)
-                                .clickable { showLimitHistorySheet = true }
-                                .padding(vertical = BqtTheme.spacing.space1),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                "Lịch sử cập nhật (${limitHistory.size})",
-                                style = BqtTheme.typography.bodySm,
-                                color = colors.brand.primary,
-                                fontWeight = FontWeight.Medium,
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .clip(BqtTheme.radius.smShape)
+                                    .clickable { showLimitHistorySheet = true }
+                                    .padding(vertical = BqtTheme.spacing.space1),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Lịch sử cập nhật (${limitHistory.size})",
+                                    style = BqtTheme.typography.bodySm,
+                                    color = colors.brand.primary,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                            if (canExport) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(BqtTheme.radius.smShape)
+                                        .clickable { exportPicker.launch("sao-ke-quy-bao-tri-$year.csv") }
+                                        .padding(vertical = BqtTheme.spacing.space1),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Download,
+                                        contentDescription = null,
+                                        tint = colors.brand.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = "Tải sao kê",
+                                        style = BqtTheme.typography.labelBtn,
+                                        color = colors.brand.primary,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Tiêu đề + Xem thêm + lọc trạng thái khoản chi
+            // Tiêu đề + Xem tất cả + lọc trạng thái khoản chi
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
                     Row(
@@ -1477,7 +1469,7 @@ fun FinanceMaintenanceDetailScreen(
                             onClick = { viewModel.openOverlay(OverlayDestination.MaintenanceSpendingList(year)) },
                             contentPadding = PaddingValues(horizontal = BqtTheme.spacing.space2, vertical = 2.dp),
                         ) {
-                            Text("Xem thêm", style = BqtTheme.typography.labelBtn, color = BqtTheme.colors.brand.primary)
+                            Text("Xem tất cả", style = BqtTheme.typography.labelBtn, color = BqtTheme.colors.brand.primary)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
@@ -1502,10 +1494,7 @@ fun FinanceMaintenanceDetailScreen(
 
             if (filteredSpending.isEmpty()) {
                 item {
-                    EmptyStateCard(
-                        "Chưa có khoản chi bảo trì năm $year",
-                        "Nhấn '+ Khoản chi' ở góc trên để thêm hạng mục chi bảo trì mới.",
-                    )
+                    EmptyStateCard(variant = BqtEmptyStateVariant.Expense)
                 }
             } else {
                 items(filteredSpending, key = { it.id }) { sp ->
@@ -1542,6 +1531,7 @@ fun FinanceMaintenanceDetailScreen(
                         info = "Đã cập nhật số dư Quỹ bảo trì."
                         reloadKey += 1
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         error = e.message ?: "Không thể cập nhật số dư Quỹ bảo trì."
                     } finally {
                         saving = false
@@ -1580,6 +1570,7 @@ fun FinanceMaintenanceDetailScreen(
                         info = "Đã lưu hạn mức Quỹ bảo trì năm $year."
                         reloadKey += 1
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         error = e.message ?: "Không thể lưu hạn mức."
                     } finally {
                         saving = false
@@ -1598,8 +1589,12 @@ fun FinanceMaintenanceDetailScreen(
     }
 
     detailSpending?.let { sp ->
+        val sysName = remember(sp.systemId, systems) {
+            systems.firstOrNull { it.id == sp.systemId }?.name.orEmpty()
+        }
         MaintenanceSpendingDetailBottomSheet(
             sp = sp,
+            systemName = sysName,
             canUpdate = canUpdate,
             canDelete = canDelete,
             saving = saving,
@@ -1633,6 +1628,7 @@ fun FinanceMaintenanceDetailScreen(
                         info = "Đã xóa mềm khoản chi bảo trì."
                         reloadKey += 1
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         error = e.message ?: "Không thể xóa khoản chi."
                     } finally {
                         saving = false
@@ -1704,15 +1700,20 @@ private fun FundCardHeader(
                 Text(subtitle, style = BqtTheme.typography.bodySm, color = BqtTheme.colors.text.secondary)
             }
         }
-        Row(
+        Box(
             modifier = Modifier
-                .clip(BqtTheme.radius.smShape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = BqtTheme.spacing.space2, vertical = BqtTheme.spacing.space1),
-            verticalAlignment = Alignment.CenterVertically,
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(BqtTheme.colors.brand.primarySubtle)
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            Text("Chi tiết", style = BqtTheme.typography.labelBtn, color = BqtTheme.colors.brand.primary)
-            Icon(AppIcons.ChevronRight, contentDescription = "Xem chi tiết $title", tint = BqtTheme.colors.brand.primary, modifier = Modifier.size(18.dp))
+            Icon(
+                imageVector = AppIcons.ChevronRight,
+                contentDescription = "Xem chi tiết $title",
+                tint = BqtTheme.colors.brand.primary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -1791,7 +1792,7 @@ private fun LatestTransactionBox(latest: LatestTransactionSummary?) {
                         color = if (isIncome) colors.status.success.onSubtle else colors.status.danger.onSubtle,
                     )
                 }
-                val partnerPrefix = if (isIncome) "Từ" else "Đến"
+                val partnerPrefix = if (isIncome) "Nhận từ" else "Người nhận"
                 val meta = buildString {
                     append(formatDate(latest.transactionDate))
                     if (latest.counterparty.isNotBlank()) append(" · $partnerPrefix: ${latest.counterparty}")
@@ -2098,7 +2099,7 @@ private fun FundTransactionHistoryCard(
 ) {
     val isIncome = tx.transactionType == "income"
     val (statusBg, statusFg) = fundTransactionStatusColors(tx.status)
-    val partyLabel = if (isIncome) "Nhận từ" else "Gửi đến"
+    val partyLabel = if (isIncome) "Nhận từ" else "Người nhận"
     val counterparty = tx.counterparty.ifBlank { "Chưa ghi nhận" }
 
     BqtCard(
@@ -2249,11 +2250,11 @@ private fun TransactionDetailBottomSheet(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
                     FinanceDetailRow("Quỹ", fundLabel)
                     FinanceDetailRow("Số tiền", (if (isIncome) "+" else "-") + formatVnd(tx.amount))
-                    FinanceDetailRow(if (isIncome) "Nhận từ" else "Gửi đến", tx.counterparty.ifBlank { "Chưa ghi nhận" })
+                    FinanceDetailRow(if (isIncome) "Nhận từ" else "Người nhận", tx.counterparty.ifBlank { "Chưa ghi nhận" })
                     FinanceDetailRow("Ngày giao dịch", formatDate(tx.transactionDate))
                     if (tx.category.isNotBlank()) FinanceDetailRow("Danh mục", tx.category)
-                    if (tx.description.isNotBlank()) FinanceDetailRow("Mô tả", tx.description)
-                    if (tx.notes.isNotBlank()) FinanceDetailRow("Ghi chú", tx.notes)
+                    val noteText = listOf(tx.description, tx.notes).filter { it.isNotBlank() }.distinct().joinToString("\n")
+                    if (noteText.isNotBlank()) FinanceDetailRow("Ghi chú", noteText)
                 }
             }
             Row(
@@ -2651,6 +2652,7 @@ private fun MaintenanceHistoryBottomSheet(
 @Composable
 private fun MaintenanceSpendingDetailBottomSheet(
     sp: MaintenanceSpending,
+    systemName: String = "",
     canUpdate: Boolean,
     canDelete: Boolean,
     saving: Boolean,
@@ -2666,7 +2668,13 @@ private fun MaintenanceSpendingDetailBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = BqtTheme.spacing.space5, vertical = BqtTheme.spacing.space2),
+                .navigationBarsPadding()
+                .padding(
+                    start = BqtTheme.spacing.space5,
+                    end = BqtTheme.spacing.space5,
+                    top = BqtTheme.spacing.space2,
+                    bottom = BqtTheme.spacing.space5,
+                ),
             verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2688,6 +2696,7 @@ private fun MaintenanceSpendingDetailBottomSheet(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
                     FinanceDetailRow("Số tiền", formatVnd(sp.amount))
                     FinanceDetailRow("Ngày ghi nhận", formatDate(sp.spendingDate))
+                    if (systemName.isNotBlank()) FinanceDetailRow("Hệ thống", systemName)
                     if (sp.category.isNotBlank()) FinanceDetailRow("Danh mục", sp.category)
                     if (sp.vendor.isNotBlank()) FinanceDetailRow("Nhà cung cấp", sp.vendor)
                     if (sp.notes.isNotBlank()) FinanceDetailRow("Ghi chú", sp.notes)
@@ -2731,64 +2740,9 @@ private fun FinanceDetailRow(label: String, value: String) {
     BqtKeyValueRow(label = label, value = value)
 }
 
-@Composable
-private fun OpeningBalanceDialog(
-    title: String,
-    initialBalance: Long,
-    initialDate: String,
-    onDismiss: () -> Unit,
-    onSave: (Long, String) -> Unit,
-) {
-    var bal by remember { mutableStateOf(initialBalance.toString()) }
-    var dt by remember { mutableStateOf(formatDate(initialDate.ifBlank { LocalDate.now().toString() })) }
-    var dateError by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = BqtTheme.radius.xlShape,
-        containerColor = BqtTheme.colors.surface.surface,
-        title = { Text(title, style = BqtTheme.typography.titleCard, color = BqtTheme.colors.text.primary) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space3)) {
-                ErrorBanner(dateError) { dateError = null }
-                BqtTextField(
-                    value = bal,
-                    onValueChange = { bal = it.filter { ch -> ch.isDigit() || ch == '-' } },
-                    label = "Số tiền (${systemCurrencyUnit()})",
-                    placeholder = "0",
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    tabularText = true,
-                )
-                DateInputField(
-                    value = dt,
-                    onValueChange = { dt = it; dateError = null },
-                    label = "Ngày ghi nhận (${systemDateLabel()})",
-                    sheetTitle = "Ngày ghi nhận",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        confirmButton = {
-            BqtButton(
-                text = "Lưu",
-                variant = BqtButtonVariant.Primary,
-                enabled = bal.toLongOrNull() != null && dt.isNotBlank(),
-                onClick = {
-                    val iso = parseDateInputToIso(dt)
-                    if (iso.isNullOrBlank()) {
-                        dateError = "Ngày ghi nhận không hợp lệ. Định dạng: ${systemDateLabel()}."
-                        return@BqtButton
-                    }
-                    onSave(bal.toLong(), iso)
-                },
-            )
-        },
-        dismissButton = { BqtSecondaryButton(text = "Hủy", onClick = onDismiss) },
-    )
-}
-
 /**
  * Màn hình mới: Thêm hoặc cập nhật giao dịch Quỹ Hoạt động / Quỹ Ban quản trị.
- * Khi thêm mới: ẩn Trạng thái và mặc định Chờ duyệt ("pending").
+ * Khi thêm mới: mặc định Hoàn tất ("completed") để cộng/trừ trực tiếp vào số dư quỹ.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -2804,7 +2758,7 @@ fun FundTransactionFormScreen(
     val scope = rememberCoroutineScope()
 
     var txType by remember(existing?.id) { mutableStateOf(existing?.transactionType ?: "expense") }
-    var status by remember(existing?.id) { mutableStateOf(existing?.status?.ifBlank { "pending" } ?: "pending") }
+    var status by remember(existing?.id) { mutableStateOf(existing?.status?.ifBlank { "completed" } ?: "completed") }
     var amount by remember(existing?.id) { mutableStateOf(existing?.amount?.toString() ?: "") }
     var sourceOrPurpose by remember(existing?.id) { mutableStateOf(existing?.sourceOrPurpose ?: "") }
     var counterparty by remember(existing?.id) { mutableStateOf(existing?.counterparty ?: "") }
@@ -2877,18 +2831,19 @@ fun FundTransactionFormScreen(
                         }
                     }
 
+                    val isIncome = txType == "income"
                     BqtTextField(
                         value = sourceOrPurpose,
                         onValueChange = { sourceOrPurpose = it; error = null },
-                        label = "Nội dung thu / chi *",
-                        placeholder = "VD: Thu phí quản lý tháng...",
+                        label = if (isIncome) "Nội dung thu *" else "Nội dung chi *",
+                        placeholder = if (isIncome) "VD: Thu phí quản lý tháng..." else "VD: Thanh toán sửa chữa, phụ cấp BQT...",
                         singleLine = true,
                     )
                     BqtTextField(
                         value = counterparty,
                         onValueChange = { counterparty = it },
-                        label = "Gửi đến/Nhận từ",
-                        placeholder = "Tên đối tác hoặc cư dân...",
+                        label = if (isIncome) "Nhận từ" else "Người nhận",
+                        placeholder = if (isIncome) "Tên người nộp, cư dân hoặc đối tác..." else "Tên người nhận hoặc nhà cung cấp...",
                         singleLine = true,
                     )
                     BqtTextField(
@@ -2912,15 +2867,15 @@ fun FundTransactionFormScreen(
                         onValueChange = { category = it },
                         suggestions = categorySuggestions,
                         label = "Danh mục",
-                        placeholder = "Nhập ký tự để xem gợi ý hoặc nhập mới...",
+                        placeholder = "Lựa chọn hoặc thêm mới",
                         newItemPrefix = "Danh mục mới",
                         clearContentDescription = "Xóa danh mục",
                     )
                     BqtTextField(
                         value = desc,
                         onValueChange = { desc = it },
-                        label = "Chi tiết giao dịch",
-                        placeholder = "Ghi chú thêm về giao dịch...",
+                        label = "Ghi chú",
+                        placeholder = if (isIncome) "Ghi chú thêm về khoản thu..." else "Ghi chú thêm về khoản chi...",
                         singleLine = false,
                         minLines = 3,
                     )
@@ -2957,7 +2912,7 @@ fun FundTransactionFormScreen(
                                     .put("amount", amount.toLong())
                                     .put("source_or_purpose", sourceOrPurpose.trim())
                                     .put("counterparty", counterparty.trim().ifBlank { JSONObject.NULL })
-                                    .put("status", if (isEdit) status else "pending")
+                                    .put("status", if (isEdit) status else "completed")
                                     .put("transaction_date", isoDate)
                                     .put("category", category.trim().ifBlank { JSONObject.NULL })
                                     .put("description", desc.trim().ifBlank { JSONObject.NULL })
@@ -2973,6 +2928,7 @@ fun FundTransactionFormScreen(
                                 }
                                 onBack()
                             } catch (e: Exception) {
+                                if (e is CancellationException) throw e
                                 error = e.message ?: "Không thể lưu giao dịch."
                             } finally {
                                 saving = false
@@ -3009,10 +2965,13 @@ fun MaintenanceSpendingFormScreen(
     var status by remember(existing?.id) { mutableStateOf(existing?.status ?: "spent") }
     var vendor by remember(existing?.id) { mutableStateOf(existing?.vendor ?: "") }
     var category by remember(existing?.id) { mutableStateOf(existing?.category ?: "") }
+    var systemName by remember(existing?.id) { mutableStateOf("") }
+    var systemEdited by remember(existing?.id) { mutableStateOf(false) }
     var purpose by remember(existing?.id) { mutableStateOf(existing?.purpose ?: "") }
 
     var existingSpendings by remember(wsId) { mutableStateOf<List<MaintenanceSpending>>(emptyList()) }
     var maintenanceVendors by remember(wsId) { mutableStateOf<List<String>>(emptyList()) }
+    var systems by remember(wsId) { mutableStateOf<List<TechnicalSystem>>(emptyList()) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -3021,9 +2980,22 @@ fun MaintenanceSpendingFormScreen(
         coroutineScope {
             val spDef = async { runCatching { viewModel.runAuthed { t, a -> a.maintenanceSpending(t, wsId) } }.getOrDefault(emptyList()) }
             val mDef = async { runCatching { viewModel.runAuthed { t, a -> a.maintenanceRecords(t, wsId) } }.getOrDefault(emptyList()) }
+            val sysDef = async { runCatching { viewModel.runAuthed { t, a -> a.systems(t, wsId) } }.getOrDefault(emptyList()) }
             existingSpendings = spDef.await()
             maintenanceVendors = mDef.await().map { it.vendor }
+            val loadedSystems = sysDef.await()
+            systems = loadedSystems
+            if (existing != null && existing.systemId.isNotBlank() && !systemEdited) {
+                loadedSystems.firstOrNull { it.id == existing.systemId }?.name?.let { systemName = it }
+            }
         }
+    }
+
+    val systemSuggestions = remember(systems) {
+        systems
+            .map { it.name.trim() }
+            .filter { it.isNotBlank() }
+            .distinctBy { it.lowercase() }
     }
 
     val vendorSuggestions = remember(existingSpendings, maintenanceVendors) {
@@ -3093,11 +3065,20 @@ fun MaintenanceSpendingFormScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     AutocompleteTextField(
+                        value = systemName,
+                        onValueChange = { systemName = it; systemEdited = true },
+                        suggestions = systemSuggestions,
+                        label = "Hệ thống",
+                        placeholder = "Lựa chọn hoặc thêm mới",
+                        newItemPrefix = "Hệ thống mới",
+                        clearContentDescription = "Xóa hệ thống",
+                    )
+                    AutocompleteTextField(
                         value = vendor,
                         onValueChange = { vendor = it },
                         suggestions = vendorSuggestions,
                         label = "Nhà cung cấp",
-                        placeholder = "Nhập ký tự để xem gợi ý hoặc nhập mới...",
+                        placeholder = "Lựa chọn hoặc thêm mới",
                         newItemPrefix = "Nhà cung cấp mới",
                         clearContentDescription = "Xóa nhà cung cấp",
                     )
@@ -3106,7 +3087,7 @@ fun MaintenanceSpendingFormScreen(
                         onValueChange = { category = it },
                         suggestions = categorySuggestions,
                         label = "Danh mục",
-                        placeholder = "Nhập ký tự để xem gợi ý hoặc nhập mới...",
+                        placeholder = "Lựa chọn hoặc thêm mới",
                         newItemPrefix = "Danh mục mới",
                         clearContentDescription = "Xóa danh mục",
                     )
@@ -3147,11 +3128,28 @@ fun MaintenanceSpendingFormScreen(
                             error = null
                             try {
                                 val editingRecord = existing
+                                val cleanSysName = systemName.trim()
+                                val resolvedSystemId = if (cleanSysName.isBlank()) {
+                                    null
+                                } else {
+                                    systems.firstOrNull { it.name.equals(cleanSysName, ignoreCase = true) }?.id
+                                        ?: viewModel.runAuthed { t, a ->
+                                            a.createSystem(
+                                                t,
+                                                wsId,
+                                                JSONObject()
+                                                    .put("name", cleanSysName)
+                                                    .put("category", category.trim().ifBlank { "Hệ thống chung" })
+                                                    .put("status", "active"),
+                                            )
+                                        }.id
+                                }
                                 val payload = JSONObject()
                                     .put("title", title.trim())
                                     .put("amount", amount.toLong())
                                     .put("spending_date", isoDate)
                                     .put("status", status)
+                                    .put("system_id", resolvedSystemId ?: JSONObject.NULL)
                                     .put("vendor", vendor.trim().ifBlank { JSONObject.NULL })
                                     .put("category", category.trim().ifBlank { JSONObject.NULL })
                                     .put("purpose", purpose.trim().ifBlank { JSONObject.NULL })
@@ -3166,6 +3164,7 @@ fun MaintenanceSpendingFormScreen(
                                 }
                                 onBack()
                             } catch (e: Exception) {
+                                if (e is CancellationException) throw e
                                 error = e.message ?: "Không thể lưu khoản chi."
                             } finally {
                                 saving = false
@@ -3202,6 +3201,7 @@ fun MaintenanceSpendingListScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var spendingList by remember(wsId) { mutableStateOf<List<MaintenanceSpending>>(emptyList()) }
+    var systems by remember(wsId) { mutableStateOf<List<TechnicalSystem>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedYear by remember(year) { mutableStateOf<Int?>(year) }
     var statusFilter by remember { mutableStateOf("") }
@@ -3231,8 +3231,17 @@ fun MaintenanceSpendingListScreen(
         loading = true
         error = null
         try {
-            spendingList = viewModel.runAuthed { t, a -> a.maintenanceSpending(t, wsId) }
+            coroutineScope {
+                val spDef = async { viewModel.runAuthed { t, a -> a.maintenanceSpending(t, wsId) } }
+                val sysDef = async {
+                    runCatching { viewModel.runAuthed { t, a -> a.systems(t, wsId) } }
+                        .getOrDefault(emptyList())
+                }
+                spendingList = spDef.await()
+                systems = sysDef.await()
+            }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             error = e.message ?: "Không thể tải danh sách khoản chi."
         } finally {
             loading = false
@@ -3272,25 +3281,72 @@ fun MaintenanceSpendingListScreen(
             .sortedWith(compareByDescending<MaintenanceSpending> { it.spendingDate }.thenByDescending { it.updatedAt })
     }
 
+    val colors = BqtTheme.colors
     Column(Modifier.fillMaxSize()) {
-        FinanceTopBar(
-            title = "Danh sách khoản chi",
-            onBack = onBack,
-            actions = {
-                if (canCreate) {
-                    BqtSmallActionButton(
-                        text = "+ Khoản chi",
-                        onClick = { viewModel.openOverlay(OverlayDestination.MaintenanceSpendingCreate(selectedYear ?: year)) },
-                        tone = BqtTone.Brand,
+        // AppBar trên cùng gồm Title + nút thêm khoản chi + cụm Search & Filter tương tự Tòa nhà
+        Surface(color = colors.surface.surface, shadowElevation = BqtTheme.elevation.card) {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(start = 4.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.bqtMinTouchTarget()) {
+                        Icon(AppIcons.Back, contentDescription = "Quay lại", tint = colors.text.primary)
+                    }
+                    Text(
+                        text = "Danh sách khoản chi",
+                        style = BqtTheme.typography.headingSection,
+                        color = colors.text.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (canCreate) {
+                        BqtSmallActionButton(
+                            text = "+ Khoản chi",
+                            onClick = { viewModel.openOverlay(OverlayDestination.MaintenanceSpendingCreate(selectedYear ?: year)) },
+                            tone = BqtTone.Brand,
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BqtTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        label = "",
+                        placeholder = "Tìm nội dung, nhà cung cấp...",
+                        leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = colors.text.tertiary) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                        }),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilterIconButtonWithBadge(
+                        activeCount = activeFilterCount,
+                        contentDescription = "Lọc khoản chi",
+                        onClick = { showFilterSheet = true },
                     )
                 }
-            },
-        )
+            }
+        }
         if (loading || saving) {
             LinearProgressIndicator(
                 modifier = Modifier.fillMaxWidth(),
-                color = BqtTheme.colors.brand.primary,
-                trackColor = BqtTheme.colors.border.default,
+                color = colors.brand.primary,
+                trackColor = colors.border.default,
             )
         }
         InfoBanner(info) { info = null }
@@ -3306,42 +3362,6 @@ fun MaintenanceSpendingListScreen(
 
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2),
-                    ) {
-                        BqtTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            label = "",
-                            placeholder = "Tìm nội dung, nhà cung cấp...",
-                            leadingIcon = { Icon(AppIcons.Search, contentDescription = null, tint = BqtTheme.colors.text.tertiary) },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = {
-                                focusManager.clearFocus()
-                                keyboardController?.hide()
-                            }),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Surface(
-                            shape = BqtTheme.radius.mdShape,
-                            color = if (activeFilterCount > 0) BqtTheme.colors.brand.primarySubtle else BqtTheme.colors.surface.surface,
-                            border = BorderStroke(
-                                BqtTheme.strokes.card,
-                                if (activeFilterCount > 0) BqtTheme.colors.brand.primary else BqtTheme.colors.border.default,
-                            ),
-                        ) {
-                            FilterIconButtonWithBadge(
-                                activeCount = activeFilterCount,
-                                contentDescription = "Lọc khoản chi",
-                                modifier = Modifier.size(BqtTheme.sizes.inputHeight),
-                                onClick = { showFilterSheet = true },
-                            )
-                        }
-                    }
-
                     Row(horizontalArrangement = Arrangement.spacedBy(BqtTheme.spacing.space2)) {
                         BqtFilterChip(
                             selected = statusFilter.isBlank(),
@@ -3403,8 +3423,11 @@ fun MaintenanceSpendingListScreen(
             if (filteredSpending.isEmpty() && !loading) {
                 item {
                     EmptyStateCard(
-                        "Không tìm thấy khoản chi phù hợp",
-                        "Thử thay đổi từ khóa tìm kiếm hoặc điều kiện lọc.",
+                        variant = if (searchQuery.isNotBlank()) {
+                            BqtEmptyStateVariant.Search
+                        } else {
+                            BqtEmptyStateVariant.Expense
+                        },
                     )
                 }
             } else {
@@ -3446,8 +3469,12 @@ fun MaintenanceSpendingListScreen(
     }
 
     detailSpending?.let { sp ->
+        val sysName = remember(sp.systemId, systems) {
+            systems.firstOrNull { it.id == sp.systemId }?.name.orEmpty()
+        }
         MaintenanceSpendingDetailBottomSheet(
             sp = sp,
+            systemName = sysName,
             canUpdate = canUpdate,
             canDelete = canDelete,
             saving = saving,
@@ -3481,6 +3508,7 @@ fun MaintenanceSpendingListScreen(
                         info = "Đã xóa mềm khoản chi bảo trì."
                         reloadKey += 1
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         error = e.message ?: "Không thể xóa khoản chi."
                     } finally {
                         saving = false

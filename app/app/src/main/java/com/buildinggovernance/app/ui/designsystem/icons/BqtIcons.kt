@@ -658,6 +658,32 @@ object BqtIcons {
         ),
     )
 
+    val Download = pair(
+        name = "Download",
+        linePaths = listOf(
+            "M 12 4.2 V 14.8",
+            "M 8.2 11.2 L 12 15.0 L 15.8 11.2",
+            "M 4.5 15.6 V 17.6 Q 4.5 20 6.9 20 H 17.1 Q 19.5 20 19.5 17.6 V 15.6",
+        ),
+        solidPaths = listOf(
+            "M 11.1 3.6 A 0.9 0.9 0 0 1 12.9 3.6 V 12.3 L 15.2 10.0 A 0.9 0.9 0 1 1 16.5 11.3 L 12.6 15.2 Q 12 15.8 11.4 15.2 L 7.5 11.3 A 0.9 0.9 0 1 1 8.8 10.0 L 11.1 12.3 Z " +
+                "M 4.2 15.8 A 0.9 0.9 0 0 1 6 15.8 V 17.5 Q 6 18.6 7.1 18.6 H 16.9 Q 18 18.6 18 17.5 V 15.8 A 0.9 0.9 0 0 1 19.8 15.8 V 17.5 Q 19.8 20.4 16.9 20.4 H 7.1 Q 4.2 20.4 4.2 17.5 Z",
+        ),
+    )
+
+    val Upload = pair(
+        name = "Upload",
+        linePaths = listOf(
+            "M 12 15.2 V 4.6",
+            "M 8.2 8.2 L 12 4.4 L 15.8 8.2",
+            "M 4.5 15.6 V 17.6 Q 4.5 20 6.9 20 H 17.1 Q 19.5 20 19.5 17.6 V 15.6",
+        ),
+        solidPaths = listOf(
+            "M 11.4 3.8 Q 12 3.2 12.6 3.8 L 16.5 7.7 A 0.9 0.9 0 1 1 15.2 9.0 L 12.9 6.7 V 15.4 A 0.9 0.9 0 0 1 11.1 15.4 V 6.7 L 8.8 9.0 A 0.9 0.9 0 1 1 7.5 7.7 Z " +
+                "M 4.2 15.8 A 0.9 0.9 0 0 1 6 15.8 V 17.5 Q 6 18.6 7.1 18.6 H 16.9 Q 18 18.6 18 17.5 V 15.8 A 0.9 0.9 0 0 1 19.8 15.8 V 17.5 Q 19.8 20.4 16.9 20.4 H 7.1 Q 4.2 20.4 4.2 17.5 Z",
+        ),
+    )
+
     val all: List<BqtIconPair> by lazy {
         listOf(
             Home,
@@ -684,6 +710,8 @@ object BqtIcons {
             Image,
             CheckCircle,
             Chart,
+            Download,
+            Upload,
             FireSafety,
             WaterSupply,
             Drainage,

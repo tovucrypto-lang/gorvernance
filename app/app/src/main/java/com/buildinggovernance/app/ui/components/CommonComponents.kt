@@ -7,7 +7,9 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.util.Base64
+import android.webkit.MimeTypeMap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,13 +57,14 @@ import com.buildinggovernance.app.model.TaskItem
 import com.buildinggovernance.app.ui.designsystem.components.BqtButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtButtonVariant
 import com.buildinggovernance.app.ui.designsystem.components.BqtCard
+import com.buildinggovernance.app.ui.designsystem.components.BqtCircleIconButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtEmptyState
 import com.buildinggovernance.app.ui.designsystem.components.BqtPrimaryButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtSecondaryButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtSmallActionButton
 import com.buildinggovernance.app.ui.designsystem.components.BqtTextField
 import com.buildinggovernance.app.ui.designsystem.components.BqtTone
-import com.buildinggovernance.app.ui.designsystem.components.DEFAULT_EMPTY_STATE_MESSAGE
+import com.buildinggovernance.app.ui.designsystem.illustrations.BqtEmptyStateVariant
 import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 import com.buildinggovernance.app.ui.designsystem.style.bqtMinTouchTarget
@@ -69,6 +72,7 @@ import com.buildinggovernance.app.ui.designsystem.tokens.tabular
 import com.buildinggovernance.app.ui.theme.*
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
@@ -388,7 +392,7 @@ fun issueStatusLabel(status: String): String = when (status) {
     "open" -> "Đã ghi nhận"
     "in_progress" -> "Đang xử lý"
     "waiting" -> "Đang theo dõi"
-    "resolved" -> "Đã khắc phục"
+    "resolved" -> "Đã xử lý"
     "closed" -> "Hoàn tất"
     else -> status
 }
@@ -1040,10 +1044,11 @@ fun LocalTestModeBanner(isSandbox: Boolean) {
 fun EmptyStateCard(
     title: String = "",
     hint: String = "",
+    variant: BqtEmptyStateVariant = BqtEmptyStateVariant.Default,
     modifier: Modifier = Modifier,
 ) {
     BqtEmptyState(
-        message = DEFAULT_EMPTY_STATE_MESSAGE,
+        variant = variant,
         modifier = modifier,
     )
 }
@@ -1062,6 +1067,45 @@ fun SectionHeader(title: String, actionLabel: String? = null, onAction: (() -> U
             }
         }
     }
+}
+
+const val MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+const val ISSUE_MAX_ATTACHMENT_COUNT = 2
+const val ISSUE_MAX_ATTACHMENT_BYTES = 2 * 1024 * 1024
+val SUPPORTED_ATTACHMENT_TYPES = setOf("image/jpeg", "image/png", "image/webp", "application/pdf")
+
+data class PickedAttachment(val fileName: String, val contentType: String, val bytes: ByteArray)
+
+fun readPickedAttachment(
+    context: Context,
+    uri: Uri,
+    maxBytes: Int = MAX_ATTACHMENT_BYTES,
+): PickedAttachment {
+    val resolver = context.contentResolver
+    var fileName = ""
+    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) fileName = cursor.getString(0).orEmpty()
+    }
+    if (fileName.isBlank()) fileName = "attachment"
+    val contentType = resolver.getType(uri)?.substringBefore(';')?.lowercase()
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(fileName.substringAfterLast('.', "").lowercase())
+        ?: throw IOException("Không xác định được định dạng tệp.")
+    if (contentType !in SUPPORTED_ATTACHMENT_TYPES) throw IOException("Chỉ hỗ trợ ảnh JPEG, PNG, WebP và PDF.")
+    val output = ByteArrayOutputStream()
+    resolver.openInputStream(uri)?.use { input ->
+        val buffer = ByteArray(16 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (output.size() + count > maxBytes) {
+                val limitMb = (maxBytes / (1024 * 1024)).coerceAtLeast(1)
+                throw IOException("Tệp đính kèm tối đa $limitMb MB.")
+            }
+            output.write(buffer, 0, count)
+        }
+    } ?: throw IOException("Không thể đọc tệp đã chọn.")
+    if (output.size() == 0) throw IOException("Tệp đang trống.")
+    return PickedAttachment(fileName, contentType, output.toByteArray())
 }
 
 @Composable
@@ -1104,6 +1148,9 @@ fun FilterIconButtonWithBadge(
     activeCount: Int,
     contentDescription: String = "Lọc",
     modifier: Modifier = Modifier,
+    isActive: Boolean = activeCount > 0,
+    containerColor: Color = if (isActive) BqtTheme.colors.brand.primarySubtle else BqtTheme.colors.surface.surfaceSubtle,
+    borderColor: Color = if (isActive) BqtTheme.colors.brand.primary else BqtTheme.colors.border.strong,
     onClick: () -> Unit,
 ) {
     val colors = BqtTheme.colors
@@ -1115,10 +1162,17 @@ fun FilterIconButtonWithBadge(
                 }
             }
         },
+        modifier = modifier,
     ) {
-        IconButton(onClick = onClick, modifier = modifier.bqtMinTouchTarget()) {
-            Icon(BqtIcons.Filter.line, contentDescription = contentDescription, tint = colors.brand.primary)
-        }
+        BqtCircleIconButton(
+            icon = BqtIcons.Filter.line,
+            contentDescription = contentDescription,
+            onClick = onClick,
+            size = BqtTheme.sizes.inputHeight,
+            containerColor = containerColor,
+            borderColor = borderColor,
+            iconTint = colors.brand.primary,
+        )
     }
 }
 
@@ -1148,6 +1202,7 @@ fun BqtModalBottomSheet(
         containerColor = BqtTheme.colors.surface.surface,
         scrimColor = BqtTheme.colors.surface.overlayScrim,
         dragHandle = { BqtSheetDragHandle() },
+        contentWindowInsets = { BottomSheetDefaults.windowInsets },
         content = content,
     )
 }
@@ -1350,6 +1405,177 @@ fun <T> SearchableDropdownField(
                             queryText = title
                             isFiltering = false
                             expanded = false
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> SearchableMultiSelectDropdownField(
+    items: List<T>,
+    selectedIds: Set<String>,
+    itemId: (T) -> String,
+    itemTitle: (T) -> String,
+    itemSubtitle: (T) -> String = { "" },
+    label: String,
+    placeholder: String,
+    noneLabel: String,
+    emptyResultLabel: String = "Không tìm thấy kết quả phù hợp",
+    onSelectionChange: (Set<String>) -> Unit,
+) {
+    val selectedSummary = remember(items, selectedIds) {
+        items.filter { itemId(it) in selectedIds }.joinToString(", ") { itemTitle(it) }
+    }
+    var queryText by remember(selectedSummary) { mutableStateOf(selectedSummary) }
+    var isFiltering by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
+    var fieldWidthPx by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+
+    val filteredItems = remember(items, queryText, isFiltering, selectedSummary) {
+        val needle = queryText.trim()
+        if (!isFiltering || needle.isBlank() || needle == selectedSummary) {
+            items
+        } else {
+            items.filter {
+                itemTitle(it).contains(needle, ignoreCase = true) ||
+                    itemSubtitle(it).contains(needle, ignoreCase = true)
+            }
+        }
+    }
+
+    val colors = BqtTheme.colors
+    Box(modifier = Modifier.fillMaxWidth()) {
+        BqtTextField(
+            value = queryText,
+            onValueChange = { incoming ->
+                if (incoming.isEmpty() && !isFiltering && selectedIds.isNotEmpty()) {
+                    queryText = ""
+                    onSelectionChange(emptySet())
+                } else {
+                    queryText = incoming
+                    isFiltering = incoming.isNotBlank()
+                    expanded = true
+                }
+            },
+            label = label,
+            placeholder = placeholder,
+            showClearIcon = true,
+            trailingIcon = {
+                IconButton(
+                    onClick = {
+                        isFiltering = false
+                        queryText = selectedSummary
+                        expanded = !expanded
+                    },
+                    modifier = Modifier.bqtMinTouchTarget(),
+                ) {
+                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned { coords -> fieldWidthPx = coords.size.width }
+                .onFocusChanged { fs ->
+                    if (fs.isFocused) {
+                        expanded = true
+                    }
+                },
+        )
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = {
+                expanded = false
+                isFiltering = false
+                queryText = selectedSummary
+            },
+            properties = PopupProperties(focusable = false),
+            shadowElevation = BqtTheme.elevation.raised,
+            modifier = Modifier
+                .background(colors.surface.surface)
+                .then(
+                    if (fieldWidthPx > 0) Modifier.width(with(density) { fieldWidthPx.toDp() }) else Modifier,
+                )
+                .heightIn(max = 280.dp),
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        noneLabel,
+                        style = BqtTheme.typography.bodyMd,
+                        color = if (selectedIds.isEmpty()) colors.brand.primary else colors.text.secondary,
+                        fontWeight = if (selectedIds.isEmpty()) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                },
+                onClick = {
+                    onSelectionChange(emptySet())
+                    queryText = ""
+                    isFiltering = false
+                    expanded = false
+                },
+            )
+            if (filteredItems.isEmpty()) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            emptyResultLabel,
+                            style = BqtTheme.typography.bodySm,
+                            color = colors.text.secondary,
+                        )
+                    },
+                    enabled = false,
+                    onClick = {},
+                )
+            } else {
+                filteredItems.forEach { entry ->
+                    val id = itemId(entry)
+                    val title = itemTitle(entry)
+                    val subtitle = itemSubtitle(entry)
+                    val isSelected = id in selectedIds
+                    DropdownMenuItem(
+                        leadingIcon = {
+                            Checkbox(
+                                checked = isSelected,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = colors.brand.primary,
+                                    checkmarkColor = colors.brand.onPrimary,
+                                ),
+                            )
+                        },
+                        text = {
+                            Column {
+                                Text(
+                                    text = title,
+                                    style = BqtTheme.typography.bodyMd,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) colors.brand.primary else colors.text.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = BqtTheme.typography.bodySm,
+                                        color = colors.text.secondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                        onClick = {
+                            val next = if (isSelected) selectedIds - id else selectedIds + id
+                            onSelectionChange(next)
+                            if (isFiltering) {
+                                isFiltering = false
+                                queryText = items.filter { itemId(it) in next }.joinToString(", ") { itemTitle(it) }
+                            }
                         },
                     )
                 }

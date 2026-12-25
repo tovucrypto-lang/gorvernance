@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.buildinggovernance.app.ui.designsystem.icons.BqtIconPair
 import com.buildinggovernance.app.ui.designsystem.icons.BqtIcons
@@ -152,13 +153,15 @@ fun BqtTopOverlayBar(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    showDivider: Boolean = true,
+    shadowElevation: Dp = BqtTheme.elevation.card,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = BqtTheme.colors
     val spacing = BqtTheme.spacing
     Surface(
         color = colors.surface.surface,
-        shadowElevation = BqtTheme.elevation.card,
+        shadowElevation = shadowElevation,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column {
@@ -188,7 +191,9 @@ fun BqtTopOverlayBar(
                 )
                 actions()
             }
-            BqtDivider()
+            if (showDivider) {
+                BqtDivider()
+            }
         }
     }
 }

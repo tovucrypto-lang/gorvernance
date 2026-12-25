@@ -14,6 +14,17 @@ interface AppBackend {
     fun requestPasswordReset(email: String): String
     fun acceptInvitation(accessToken: String, invitationToken: String): JSONObject
     fun me(accessToken: String): MeResponse
+    fun createWorkspace(
+        accessToken: String,
+        name: String,
+        address: String = "",
+        totalFloors: Int? = null,
+        basementFloors: Int? = null,
+        operatorCompany: String = "",
+        hotline: String = "",
+        notes: String = "",
+    ): WorkspaceInfo
+    fun globalTransferCandidates(accessToken: String): List<WorkspaceMember>
     fun updateMyProfile(
         accessToken: String,
         displayName: String? = null,
@@ -212,7 +223,7 @@ internal object JsonMappers {
                 timezone = ws.str("timezone", "Asia/Ho_Chi_Minh"),
                 role = role,
                 boardPosition = ws.str("boardPosition"),
-                isSystemAdmin = ws.optBoolean("isSystemAdmin", role == "owner"),
+                isSystemAdmin = ws.optBoolean("isSystemAdmin", false),
                 pendingAdminTransfer = pendingTransferObj?.let(::parseAdminTransfer),
                 permissions = perms,
             )
@@ -244,9 +255,10 @@ internal object JsonMappers {
         phone = o.str("phone"),
         avatarUrl = o.str("avatar_url"),
         boardPosition = o.str("board_position"),
-        isSystemAdmin = o.optBoolean("is_system_admin", o.str("role") == "owner"),
+        isSystemAdmin = o.optBoolean("is_system_admin", false),
         pendingConnection = o.optBoolean("pending_connection", o.optBoolean("pendingConnection", false)),
         apartmentCode = o.str("apartment_code").ifBlank { o.str("apartmentCode") },
+        workspaceName = o.str("workspace_name").ifBlank { o.str("workspaceName") },
     )
 
     fun parsePermission(o: JSONObject) = PermissionRule(

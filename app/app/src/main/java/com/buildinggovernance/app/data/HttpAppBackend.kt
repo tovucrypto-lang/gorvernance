@@ -63,6 +63,54 @@ class HttpAppBackend : AppBackend {
         return JsonMappers.parseMe(res)
     }
 
+    override fun createWorkspace(
+        accessToken: String,
+        name: String,
+        address: String,
+        totalFloors: Int?,
+        basementFloors: Int?,
+        operatorCompany: String,
+        hotline: String,
+        notes: String,
+    ): WorkspaceInfo {
+        val payload = JSONObject().put("name", name.trim())
+        if (address.isNotBlank()) payload.put("address", address.trim())
+        if (totalFloors != null) payload.put("totalFloors", totalFloors)
+        if (basementFloors != null) payload.put("basementFloors", basementFloors)
+        if (operatorCompany.isNotBlank()) payload.put("operatorCompany", operatorCompany.trim())
+        if (hotline.isNotBlank()) payload.put("hotline", hotline.trim())
+        if (notes.isNotBlank()) payload.put("notes", notes.trim())
+        val res = requestJson(
+            url = apiUrl("/v1/workspaces"),
+            method = "POST",
+            body = payload.toString(),
+            headers = authHeader(accessToken),
+        )
+        val ws = res.optJSONObject("workspace") ?: JSONObject()
+        val perms = ws.optJSONArray("permissions").toObjectList().map { p ->
+            PermissionRule(
+                role = ws.str("role"),
+                module = p.str("module"),
+                action = p.str("action"),
+                allowed = p.optBoolean("allowed", true),
+            )
+        }
+        return WorkspaceInfo(
+            id = ws.str("id"),
+            name = ws.str("name"),
+            timezone = ws.str("timezone", "Asia/Ho_Chi_Minh"),
+            role = ws.str("role", "admin"),
+            boardPosition = ws.str("boardPosition", "Admin chung"),
+            isSystemAdmin = ws.optBoolean("isSystemAdmin", true),
+            pendingAdminTransfer = null,
+            permissions = perms,
+        )
+    }
+
+    override fun globalTransferCandidates(accessToken: String): List<WorkspaceMember> =
+        requestJson(url = apiUrl("/v1/admin/transfer-candidates"), method = "GET", headers = authHeader(accessToken))
+            .optJSONArray("members").toObjectList().map(JsonMappers::parseMember)
+
     override fun updateMyProfile(
         accessToken: String,
         displayName: String?,

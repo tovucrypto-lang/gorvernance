@@ -44,6 +44,8 @@ object AppIcons {
     val Settings: ImageVector get() = BqtIcons.Operations.line
     val CheckCircle: ImageVector get() = BqtIcons.CheckCircle.line
     val Wallpaper: ImageVector get() = BqtIcons.Image.line
+    val Download: ImageVector get() = BqtIcons.Download.line
+    val Upload: ImageVector get() = BqtIcons.Upload.line
 
     val More: ImageVector by lazy {
         basilStrokeVector(
@@ -62,14 +64,7 @@ object AppIcons {
         )
     }
 
-    val Export: ImageVector by lazy {
-        basilStrokeVector(
-            "Export",
-            "M 12 4.2 V 14.8",
-            "M 8.2 11.2 L 12 15.0 L 15.8 11.2",
-            "M 4.8 15.8 V 17.4 Q 4.8 19.6 7 19.6 H 17 Q 19.2 19.6 19.2 17.4 V 15.8",
-        )
-    }
+    val Export: ImageVector get() = BqtIcons.Download.line
 
     val Category: ImageVector by lazy {
         basilStrokeVector(

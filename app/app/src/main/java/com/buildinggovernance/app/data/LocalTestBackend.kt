@@ -47,43 +47,80 @@ object LocalTestBackend : AppBackend {
         var apartmentCode: String = "",
     )
 
+    private class WorkspaceStore(
+        val id: String,
+        var name: String,
+    ) {
+        val membersList = mutableListOf<MemberRow>()
+        val permissionsList = mutableListOf<PermissionRule>()
+        val invitesList = mutableListOf<InviteRow>()
+        val auditList = mutableListOf<AuditEvent>()
+        val catalogsList = mutableListOf<CatalogItem>()
+        var building: BuildingProfile? = null
+        val towersList = mutableListOf<Tower>()
+        val floorsList = mutableListOf<FloorItem>()
+        val stacksList = mutableListOf<ApartmentStack>()
+        val apartmentsList = mutableListOf<Apartment>()
+        val boardMembersList = mutableListOf<BoardMember>()
+        val fundsList = mutableListOf<FundItem>()
+        val balanceHistoryList = mutableListOf<MaintenanceBalanceHistoryEntry>()
+        val limitsList = mutableListOf<MaintenanceLimit>()
+        val limitHistoryList = mutableListOf<MaintenanceLimitHistoryEntry>()
+        val spendingList = mutableListOf<MaintenanceSpending>()
+        val transactionsList = mutableListOf<FundTransaction>()
+        val tasksList = mutableListOf<TaskItem>()
+        val systemsList = mutableListOf<TechnicalSystem>()
+        val assetsList = mutableListOf<AssetItem>()
+        val issuesList = mutableListOf<IssueItem>()
+        val maintenanceList = mutableListOf<MaintenanceRecord>()
+        val inspectionsList = mutableListOf<InspectionRecord>()
+        val draftsList = mutableListOf<QuickCaptureDraft>()
+        val attachmentsList = mutableListOf<AttachmentItem>()
+        val attachmentBytes = mutableMapOf<String, ByteArray>()
+        val backupsList = mutableListOf<BackupJob>()
+        val backupSnapshots = mutableMapOf<String, String>()
+    }
+
     private val accounts = mutableListOf<Account>()
     private val sessions = mutableMapOf<String, String>() // accessToken -> userId
     private val refreshTokens = mutableMapOf<String, String>() // refreshToken -> userId
-    private val workspaceId = "11111111-1111-4111-8111-111111111111"
-    private val workspaceName = "Chung cư A14B1-B2 Nam Trung Yên"
-
-    private val membersList = mutableListOf<MemberRow>()
-    private val permissionsList = mutableListOf<PermissionRule>()
-    private val invitesList = mutableListOf<InviteRow>()
-    private val auditList = mutableListOf<AuditEvent>()
-    private val catalogsList = mutableListOf<CatalogItem>()
-
-    private var building: BuildingProfile? = null
-    private val towersList = mutableListOf<Tower>()
-    private val floorsList = mutableListOf<FloorItem>()
-    private val stacksList = mutableListOf<ApartmentStack>()
-    private val apartmentsList = mutableListOf<Apartment>()
-    private val boardMembersList = mutableListOf<BoardMember>()
-
-    private val fundsList = mutableListOf<FundItem>()
-    private val balanceHistoryList = mutableListOf<MaintenanceBalanceHistoryEntry>()
-    private val limitsList = mutableListOf<MaintenanceLimit>()
-    private val limitHistoryList = mutableListOf<MaintenanceLimitHistoryEntry>()
-    private val spendingList = mutableListOf<MaintenanceSpending>()
-    private val transactionsList = mutableListOf<FundTransaction>()
-    private val tasksList = mutableListOf<TaskItem>()
-    private val systemsList = mutableListOf<TechnicalSystem>()
-    private val assetsList = mutableListOf<AssetItem>()
-    private val issuesList = mutableListOf<IssueItem>()
-    private val maintenanceList = mutableListOf<MaintenanceRecord>()
-    private val inspectionsList = mutableListOf<InspectionRecord>()
-    private val draftsList = mutableListOf<QuickCaptureDraft>()
-    private val attachmentsList = mutableListOf<AttachmentItem>()
-    private val attachmentBytes = mutableMapOf<String, ByteArray>()
-    private val backupsList = mutableListOf<BackupJob>()
-    private val backupSnapshots = mutableMapOf<String, String>()
+    private val stores = linkedMapOf<String, WorkspaceStore>()
+    private lateinit var activeStore: WorkspaceStore
+    private var globalAdminUserId: String = "aaaa0001-0000-4000-8000-000000000001"
     private var pendingTransfer: AdminTransferRequest? = null
+
+    private val workspaceId get() = activeStore.id
+    private val workspaceName get() = activeStore.name
+    private val membersList get() = activeStore.membersList
+    private val permissionsList get() = activeStore.permissionsList
+    private val invitesList get() = activeStore.invitesList
+    private val auditList get() = activeStore.auditList
+    private val catalogsList get() = activeStore.catalogsList
+    private var building: BuildingProfile?
+        get() = activeStore.building
+        set(value) { activeStore.building = value }
+    private val towersList get() = activeStore.towersList
+    private val floorsList get() = activeStore.floorsList
+    private val stacksList get() = activeStore.stacksList
+    private val apartmentsList get() = activeStore.apartmentsList
+    private val boardMembersList get() = activeStore.boardMembersList
+    private val fundsList get() = activeStore.fundsList
+    private val balanceHistoryList get() = activeStore.balanceHistoryList
+    private val limitsList get() = activeStore.limitsList
+    private val limitHistoryList get() = activeStore.limitHistoryList
+    private val spendingList get() = activeStore.spendingList
+    private val transactionsList get() = activeStore.transactionsList
+    private val tasksList get() = activeStore.tasksList
+    private val systemsList get() = activeStore.systemsList
+    private val assetsList get() = activeStore.assetsList
+    private val issuesList get() = activeStore.issuesList
+    private val maintenanceList get() = activeStore.maintenanceList
+    private val inspectionsList get() = activeStore.inspectionsList
+    private val draftsList get() = activeStore.draftsList
+    private val attachmentsList get() = activeStore.attachmentsList
+    private val attachmentBytes get() = activeStore.attachmentBytes
+    private val backupsList get() = activeStore.backupsList
+    private val backupSnapshots get() = activeStore.backupSnapshots
 
     private data class StackSpec(
         val apartmentType: String,
@@ -229,27 +266,34 @@ object LocalTestBackend : AppBackend {
     @Synchronized
     fun resetDemoData() {
         accounts.clear(); sessions.clear(); refreshTokens.clear()
-        membersList.clear(); permissionsList.clear(); invitesList.clear(); auditList.clear()
-        catalogsList.clear(); towersList.clear(); floorsList.clear(); stacksList.clear()
-        apartmentsList.clear(); boardMembersList.clear(); fundsList.clear(); balanceHistoryList.clear(); limitsList.clear()
-        limitHistoryList.clear(); spendingList.clear(); transactionsList.clear(); tasksList.clear(); systemsList.clear()
-        assetsList.clear(); issuesList.clear(); maintenanceList.clear(); inspectionsList.clear()
-        draftsList.clear(); attachmentsList.clear(); attachmentBytes.clear(); backupsList.clear()
-        backupSnapshots.clear()
+        stores.clear()
         pendingTransfer = null
+
+        val store1 = WorkspaceStore("11111111-1111-4111-8111-111111111111", "Chung cư A14B1-B2 Nam Trung Yên")
+        val store2 = WorkspaceStore("22222222-2222-4222-8222-222222222222", "Chung cư Green Park Cầu Giấy")
+        stores[store1.id] = store1
+        stores[store2.id] = store2
+        activeStore = store1
 
         val ownerId = "aaaa0001-0000-4000-8000-000000000001"
         val adminId = "aaaa0002-0000-4000-8000-000000000002"
         val editorId = "aaaa0003-0000-4000-8000-000000000003"
         val viewerId = "aaaa0004-0000-4000-8000-000000000004"
         val outsiderId = "aaaa0005-0000-4000-8000-000000000005"
+        val ws2HeadId = "bbbb0001-0000-4000-8000-000000000001"
+        val ws2DeputyId = "bbbb0002-0000-4000-8000-000000000002"
+        val ws2MemberId = "bbbb0003-0000-4000-8000-000000000003"
+        globalAdminUserId = ownerId
 
         accounts += listOf(
-            Account(ownerId, "owner@bqt.local", TEST_PASSWORD, "Nguyễn Văn An", "0901234567"),
+            Account(ownerId, "owner@bqt.local", TEST_PASSWORD, "Tô Xuân Vũ", "0901234567"),
             Account(adminId, "admin@bqt.local", TEST_PASSWORD, "Phạm Thu Hà", "0903456789"),
             Account(editorId, "editor@bqt.local", TEST_PASSWORD, "Trần Minh Tuấn", "0908112233"),
             Account(viewerId, "viewer@bqt.local", TEST_PASSWORD, "Lê Thị Mai", "0909445566"),
             Account(outsiderId, "outsider@bqt.local", TEST_PASSWORD, "Ngô Minh Khang", "0912345678"),
+            Account(ws2HeadId, "truongban.b@bqt.local", TEST_PASSWORD, "Đỗ Quốc Cường", "0911223344"),
+            Account(ws2DeputyId, "phoban.b@bqt.local", TEST_PASSWORD, "Hoàng Lan Anh", "0911556677"),
+            Account(ws2MemberId, "thanhvien.b@bqt.local", TEST_PASSWORD, "Vũ Hải Nam", "0911889900"),
         )
 
         val now = nowTs()
@@ -492,7 +536,7 @@ object LocalTestBackend : AppBackend {
         fundsList += listOf(
             FundItem(maintFundId, "maintenance", 3_200_000_000L, "${today.year}-01-01", "Quỹ bảo trì 2% tòa nhà", 0, 0, 0, 0, 3_200_000_000L, now, null),
             FundItem(opFundId, "operation", 450_000_000L, "${today.year}-01-01", "Kết chuyển đầu năm", 0, 0, 0, 0, 450_000_000L, now, null),
-            FundItem(boardFundId, "board", 35_000_000L, "${today.year}-01-01", "", 0, 0, 0, 0, 35_000_000L, now, null),
+            FundItem(boardFundId, "board", 0L, "${today.year}-01-01", "", 0, 0, 0, 0, 0L, now, null),
         )
         balanceHistoryList += MaintenanceBalanceHistoryEntry(
             id = uuid(),
@@ -615,6 +659,67 @@ object LocalTestBackend : AppBackend {
 
         draftsList += QuickCaptureDraft(uuid(), "note", "Đèn hành lang tầng 9 Tháp B nhấp nháy", "Ghi nhanh khi đi kiểm tra tối", "draft", "", "", now, now)
         auditList += AuditEvent(uuid(), ownerId, "owner@bqt.local", "workspace.owner_bootstrapped", "workspace", workspaceId, now)
+
+        // Seed Ban quản trị thứ 2: Chung cư Green Park Cầu Giấy (độc lập hoàn toàn với Chung cư 1)
+        activeStore = store2
+        membersList += listOf(
+            MemberRow(ws2HeadId, "editor", "active", now, boardPosition = "Trưởng ban", isSystemAdmin = false, apartmentCode = "1001-G1"),
+            MemberRow(ws2DeputyId, "editor", "active", now, boardPosition = "Phó ban", isSystemAdmin = false, apartmentCode = "802-G1"),
+            MemberRow(ws2MemberId, "editor", "active", now, boardPosition = "Thành viên", isSystemAdmin = false, apartmentCode = "504-G1"),
+        )
+        for (role in DEFAULT_PERMISSION_ROLES) {
+            for (mod in PERMISSION_MODULES) {
+                for (act in PERMISSION_ACTIONS) {
+                    permissionsList += PermissionRule(role, mod, act, defaultAllowedForRole(role, act))
+                }
+            }
+        }
+        building = BuildingProfile(
+            id = uuid(),
+            name = store2.name,
+            address = "Số 33 Dương Đình Nghệ, phường Yên Hòa, Cầu Giấy, Hà Nội",
+            totalFloors = 25,
+            basementFloors = 2,
+            operatorCompany = "Công ty Quản lý GreenCare",
+            hotline = "02466889900",
+            website = "",
+            notes = "Ban quản trị nhiệm kỳ 2026-2029",
+            updatedAt = now,
+        )
+        val towerG1 = Tower(
+            id = uuid(),
+            code = "G1",
+            totalFloors = 25,
+            serviceFloors = 2,
+            apartmentFloors = 10,
+            basementFloors = 2,
+            apartmentsPerFloor = 6,
+            residentialAreaSqm = 11200.0,
+            serviceAreaSqm = 1800.0,
+            rentedServiceAreaSqm = 900.0,
+            communityAreaSqm = 320.0,
+            communityRoomStatus = "free",
+            notes = "Tòa G1 Green Park",
+            updatedAt = now,
+        )
+        towersList += towerG1
+        syncTowerStructure(towerG1, now)
+        val ws2OpFund = uuid()
+        val ws2MaintFund = uuid()
+        val ws2BoardFund = uuid()
+        fundsList += listOf(
+            FundItem(ws2MaintFund, "maintenance", 1_500_000_000L, "${LocalDate.now().year}-01-01", "Quỹ bảo trì Green Park", 0, 0, 0, 0, 1_500_000_000L, now, null),
+            FundItem(ws2OpFund, "operation", 210_000_000L, "${LocalDate.now().year}-01-01", "", 0, 0, 0, 0, 210_000_000L, now, null),
+            FundItem(ws2BoardFund, "board", 18_000_000L, "${LocalDate.now().year}-01-01", "", 0, 0, 0, 0, 18_000_000L, now, null),
+        )
+        val ws2Sys = TechnicalSystem(uuid(), "Thang máy Otis G1-01", "Thang máy", "Sảnh G1", "active", "", now)
+        systemsList += ws2Sys
+        issuesList += IssueItem(uuid(), "Kiểm tra quạt thông gió hầm B1 Green Park", "Cần bảo dưỡng định kỳ tháng này.", "Thông gió", "Tầng hầm B1 - G1", "bql_report", "Kỹ thuật GreenCare", "", "", "medium", "open", ws2Sys.id, "", "", "", now, "", now)
+        maintenanceList += MaintenanceRecord(uuid(), "", ws2Sys.id, "", towerG1.id, "Bảo dưỡng thang máy G1 tháng ${LocalDate.now().monthValue}", LocalDate.now().plusDays(3).toString(), "", "monthly", "Otis Việt Nam", 3_500_000L, "planned", "Bảo dưỡng định kỳ", now)
+        defaultCatalogs.forEachIndexed { idx, (k, name, items) ->
+            catalogsList += CatalogItem(uuid(), k, name, items, idx + 1, true, now)
+        }
+        activeStore = store1
     }
 
     private fun uuid() = UUID.randomUUID().toString()
@@ -646,14 +751,17 @@ object LocalTestBackend : AppBackend {
     }
 
     private fun requireActiveMember(userId: String): MemberRow {
-        return membersList.firstOrNull { it.userId == userId && it.status == "active" }
-            ?: throw BackendFailure(403, "Bạn không phải thành viên hoạt động của workspace.")
+        activeStore.membersList.firstOrNull { it.userId == userId && it.status == "active" }?.let { return it }
+        if (userId == globalAdminUserId) {
+            return MemberRow(userId, "admin", "active", nowTs(), boardPosition = "Admin chung", isSystemAdmin = true)
+        }
+        throw BackendFailure(403, "Bạn không thuộc Ban quản trị của chung cư này.")
     }
 
     private fun requirePerm(accessToken: String, module: String, action: String): Account {
         val u = actor(accessToken)
         val m = requireActiveMember(u.id)
-        if (m.isSystemAdmin || m.role == "owner" || m.role == "admin") return u
+        if (u.id == globalAdminUserId) return u
         val roleGroup = m.boardPosition.ifBlank { normalizePermissionRole(m.role) }
         val ok = (permissionsList.firstOrNull { it.role == roleGroup && it.module == module && it.action == action }
             ?: permissionsList.firstOrNull { it.role == m.role && it.module == module && it.action == action })?.allowed == true
@@ -664,12 +772,12 @@ object LocalTestBackend : AppBackend {
     private fun requireAdminUser(accessToken: String): Pair<Account, MemberRow> {
         val u = actor(accessToken)
         val m = requireActiveMember(u.id)
-        if (m.role != "owner" && m.role != "admin" && !m.isSystemAdmin) throw BackendFailure(403, "Thao tác chỉ dành cho Owner hoặc Admin.")
+        if (u.id != globalAdminUserId) throw BackendFailure(403, "Thao tác chỉ dành cho Admin chung hệ thống.")
         return u to m
     }
 
     private fun checkWorkspace(id: String) {
-        if (id != workspaceId) throw BackendFailure(403, "Không có quyền truy cập workspace này.")
+        activeStore = stores[id] ?: throw BackendFailure(403, "Không có quyền truy cập chung cư này.")
     }
 
     private fun logAudit(user: Account, eventType: String, targetType: String, targetId: String) {
@@ -736,63 +844,174 @@ object LocalTestBackend : AppBackend {
     @Synchronized
     override fun acceptInvitation(accessToken: String, invitationToken: String): JSONObject {
         val u = actor(accessToken)
-        if (membersList.any { it.userId == u.id }) throw BackendFailure(409, "Tài khoản đã thuộc workspace.")
-        val inv = invitesList.firstOrNull { it.token == invitationToken.trim() && it.status == "pending" }
-            ?: throw BackendFailure(409, "Mã mời không hợp lệ hoặc đã dùng.")
+        if (stores.values.any { s -> s.membersList.any { it.userId == u.id } }) {
+            throw BackendFailure(409, "Tài khoản đã thuộc một Ban quản trị.")
+        }
+        val targetStore = stores.values.firstOrNull { s ->
+            s.invitesList.any { it.token == invitationToken.trim() && it.status == "pending" }
+        } ?: throw BackendFailure(409, "Mã mời không hợp lệ hoặc đã dùng.")
+        activeStore = targetStore
+        val inv = invitesList.first { it.token == invitationToken.trim() && it.status == "pending" }
         inv.status = "accepted"
         if (u.phone.isBlank() && inv.phone.isNotBlank()) u.phone = inv.phone
         val roleGroup = normalizePermissionRole(inv.role)
-        val mappedSystemRole = when (roleGroup) {
-            "Trưởng ban", "Phó ban" -> "admin"
-            else -> if (inv.role == "viewer") "viewer" else "editor"
-        }
+        val mappedSystemRole = if (inv.role == "viewer") "viewer" else "editor"
         membersList += MemberRow(
             userId = u.id,
             role = mappedSystemRole,
             status = "active",
             joinedAt = nowTs(),
             boardPosition = roleGroup,
+            isSystemAdmin = (u.id == globalAdminUserId),
             apartmentCode = inv.apartmentCode,
         )
         logAudit(u, "invitation.accepted", "invitation", inv.id)
-        return JSONObject().put("joined", true).put("workspaceId", workspaceId).put("role", mappedSystemRole)
+        return JSONObject().put("joined", true).put("workspaceId", targetStore.id).put("role", mappedSystemRole)
     }
 
     @Synchronized
     override fun me(accessToken: String): MeResponse {
         val u = actor(accessToken)
-        val m = membersList.firstOrNull { it.userId == u.id && it.status == "active" }
-        if (m != null && m.pendingConnection) {
-            m.pendingConnection = false
-        }
-        val workspaces = if (m == null) emptyList() else {
-            val perms = if (m.isSystemAdmin || m.role == "owner" || m.role == "admin") {
-                PERMISSION_MODULES.flatMap { mod ->
-                    PERMISSION_ACTIONS.map { act -> PermissionRule(m.role, mod, act, true) }
-                }
-            } else {
-                val roleGroup = m.boardPosition.ifBlank { normalizePermissionRole(m.role) }
-                permissionsList.filter { it.role == roleGroup }.ifEmpty { permissionsList.filter { it.role == m.role } }
+        val isGlobalAdmin = (u.id == globalAdminUserId)
+        stores.values.forEach { s ->
+            val row = s.membersList.firstOrNull { it.userId == u.id && it.status == "active" }
+            if (row != null && row.pendingConnection) {
+                row.pendingConnection = false
             }
-            listOf(
+        }
+        val activePending = pendingTransfer?.takeIf { it.status == "pending" }
+        val allPerms = PERMISSION_MODULES.flatMap { mod ->
+            PERMISSION_ACTIONS.map { act -> PermissionRule("admin", mod, act, true) }
+        }
+        val workspaces = if (isGlobalAdmin) {
+            val sortedStores = stores.values.sortedBy { s ->
+                if (s.membersList.any { it.userId == u.id && it.status == "active" }) 0 else 1
+            }
+            sortedStores.map { s ->
+                val m = s.membersList.firstOrNull { it.userId == u.id && it.status == "active" }
                 WorkspaceInfo(
-                    id = workspaceId,
-                    name = workspaceName,
+                    id = s.id,
+                    name = s.name,
+                    timezone = "Asia/Ho_Chi_Minh",
+                    role = m?.role ?: "admin",
+                    boardPosition = m?.boardPosition?.ifBlank { "Admin chung" } ?: "Admin chung",
+                    isSystemAdmin = true,
+                    pendingAdminTransfer = activePending,
+                    permissions = allPerms,
+                )
+            }
+        } else {
+            stores.values.mapNotNull { s ->
+                val m = s.membersList.firstOrNull { it.userId == u.id && it.status == "active" } ?: return@mapNotNull null
+                val roleGroup = m.boardPosition.ifBlank { normalizePermissionRole(m.role) }
+                val perms = s.permissionsList.filter { it.role == roleGroup }
+                    .ifEmpty { s.permissionsList.filter { it.role == m.role } }
+                WorkspaceInfo(
+                    id = s.id,
+                    name = s.name,
                     timezone = "Asia/Ho_Chi_Minh",
                     role = m.role,
                     boardPosition = m.boardPosition,
-                    isSystemAdmin = m.isSystemAdmin,
-                    pendingAdminTransfer = pendingTransfer?.takeIf {
-                        it.status == "pending" && (it.toUserId == u.id || it.fromUserId == u.id || m.role == "owner" || m.role == "admin" || m.isSystemAdmin)
-                    },
+                    isSystemAdmin = false,
+                    pendingAdminTransfer = activePending?.takeIf { it.toUserId == u.id || it.fromUserId == u.id },
                     permissions = perms,
-                ),
-            )
+                )
+            }
         }
         return MeResponse(
             UserProfile(u.id, u.email, u.displayName, u.phone, u.avatarUrl.orEmpty()),
             workspaces,
         )
+    }
+
+    @Synchronized
+    override fun createWorkspace(
+        accessToken: String,
+        name: String,
+        address: String,
+        totalFloors: Int?,
+        basementFloors: Int?,
+        operatorCompany: String,
+        hotline: String,
+        notes: String,
+    ): WorkspaceInfo {
+        val u = actor(accessToken)
+        if (u.id != globalAdminUserId) throw BackendFailure(403, "Thao tác này chỉ dành cho Admin chung hệ thống.")
+        val cleanName = name.trim()
+        if (cleanName.isBlank() || cleanName.length > 120) {
+            throw BackendFailure(422, "Tên chung cư cần từ 1 đến 120 ký tự.")
+        }
+        val ts = nowTs()
+        val newStore = WorkspaceStore(uuid(), cleanName)
+        stores[newStore.id] = newStore
+        activeStore = newStore
+        for (role in DEFAULT_PERMISSION_ROLES) {
+            for (mod in PERMISSION_MODULES) {
+                for (act in PERMISSION_ACTIONS) {
+                    newStore.permissionsList += PermissionRule(role, mod, act, defaultAllowedForRole(role, act))
+                }
+            }
+        }
+        newStore.building = BuildingProfile(
+            id = uuid(),
+            name = cleanName,
+            address = address.trim(),
+            totalFloors = totalFloors,
+            basementFloors = basementFloors,
+            operatorCompany = operatorCompany.trim(),
+            hotline = hotline.trim(),
+            website = "",
+            notes = notes.trim(),
+            updatedAt = ts,
+        )
+        newStore.fundsList += listOf(
+            FundItem(uuid(), "maintenance", 0L, "${LocalDate.now().year}-01-01", "", 0, 0, 0, 0, 0L, ts, null),
+            FundItem(uuid(), "operation", 0L, "${LocalDate.now().year}-01-01", "", 0, 0, 0, 0, 0L, ts, null),
+            FundItem(uuid(), "board", 0L, "${LocalDate.now().year}-01-01", "", 0, 0, 0, 0, 0L, ts, null),
+        )
+        val firstCatalogs = stores.values.firstOrNull()?.catalogsList.orEmpty()
+        firstCatalogs.forEach { cat ->
+            newStore.catalogsList += cat.copy(id = uuid(), updatedAt = ts)
+        }
+        logAudit(u, "workspaces.insert", "workspaces", newStore.id)
+        return WorkspaceInfo(
+            id = newStore.id,
+            name = newStore.name,
+            timezone = "Asia/Ho_Chi_Minh",
+            role = "admin",
+            boardPosition = "Admin chung",
+            isSystemAdmin = true,
+            pendingAdminTransfer = pendingTransfer?.takeIf { it.status == "pending" },
+            permissions = PERMISSION_MODULES.flatMap { mod ->
+                PERMISSION_ACTIONS.map { act -> PermissionRule("admin", mod, act, true) }
+            },
+        )
+    }
+
+    @Synchronized
+    override fun globalTransferCandidates(accessToken: String): List<WorkspaceMember> {
+        val u = actor(accessToken)
+        if (u.id != globalAdminUserId) throw BackendFailure(403, "Thao tác chỉ dành cho Admin chung hệ thống.")
+        return stores.values.flatMap { s ->
+            s.membersList.filter { it.status == "active" }.map { m ->
+                val acc = accounts.firstOrNull { it.id == m.userId }
+                WorkspaceMember(
+                    userId = m.userId,
+                    email = acc?.email ?: "",
+                    displayName = acc?.displayName ?: "",
+                    role = m.role,
+                    status = m.status,
+                    joinedAt = m.joinedAt,
+                    phone = acc?.phone ?: "",
+                    avatarUrl = acc?.avatarUrl.orEmpty(),
+                    boardPosition = m.boardPosition,
+                    isSystemAdmin = (m.userId == globalAdminUserId),
+                    pendingConnection = m.pendingConnection,
+                    apartmentCode = m.apartmentCode,
+                    workspaceName = s.name,
+                )
+            }
+        }
     }
 
     @Synchronized
@@ -811,6 +1030,7 @@ object LocalTestBackend : AppBackend {
         } else if (avatarUrl != null) {
             u.avatarUrl = avatarUrl.trim().ifBlank { null }
         }
+        activeStore = stores.values.firstOrNull { s -> s.membersList.any { it.userId == u.id } } ?: stores.values.first()
         logAudit(u, "profile.update", "auth_users", u.id)
         return UserProfile(u.id, u.email, u.displayName, u.phone, u.avatarUrl.orEmpty())
     }
@@ -821,6 +1041,7 @@ object LocalTestBackend : AppBackend {
         if (u.password != currentPassword) throw BackendFailure(400, "Mật khẩu hiện tại không đúng.")
         if (newPassword.length < 6) throw BackendFailure(422, "Mật khẩu mới phải có tối thiểu 6 ký tự.")
         u.password = newPassword
+        activeStore = stores.values.firstOrNull { s -> s.membersList.any { it.userId == u.id } } ?: stores.values.first()
         logAudit(u, "profile.password_changed", "auth_users", u.id)
     }
 
@@ -839,9 +1060,10 @@ object LocalTestBackend : AppBackend {
                 phone = acc?.phone ?: "",
                 avatarUrl = acc?.avatarUrl.orEmpty(),
                 boardPosition = m.boardPosition,
-                isSystemAdmin = m.isSystemAdmin,
+                isSystemAdmin = (m.userId == globalAdminUserId),
                 pendingConnection = m.pendingConnection,
                 apartmentCode = m.apartmentCode,
+                workspaceName = activeStore.name,
             )
         }
     }
@@ -909,6 +1131,7 @@ object LocalTestBackend : AppBackend {
             isSystemAdmin = false,
             pendingConnection = true,
             apartmentCode = memberRow.apartmentCode,
+            workspaceName = activeStore.name,
         )
     }
 
@@ -927,9 +1150,10 @@ object LocalTestBackend : AppBackend {
                 phone = acc?.phone ?: "",
                 avatarUrl = acc?.avatarUrl.orEmpty(),
                 boardPosition = m.boardPosition,
-                isSystemAdmin = m.isSystemAdmin,
+                isSystemAdmin = (m.userId == globalAdminUserId),
                 pendingConnection = m.pendingConnection,
                 apartmentCode = m.apartmentCode,
+                workspaceName = activeStore.name,
             )
         }
     }
@@ -951,6 +1175,12 @@ object LocalTestBackend : AppBackend {
         val (u, _) = requireAdminUser(accessToken)
         val target = membersList.firstOrNull { it.userId == userId } ?: throw BackendFailure(404, "Không tìm thấy thành viên.")
         if (target.role == "owner" && (role != null || status != null)) throw BackendFailure(403, "Không thể sửa Owner.")
+        if (status != null && status !in listOf("active", "suspended", "dismissed")) {
+            throw BackendFailure(400, "Trạng thái thành viên không hợp lệ.")
+        }
+        if (target.userId == globalAdminUserId && status != null && status != "active") {
+            throw BackendFailure(403, "Không thể tạm khóa hoặc bãi nhiệm tài khoản Admin hệ thống.")
+        }
         if (isSystemAdmin == false) {
             throw BackendFailure(422, "Admin là vai trò kiêm nhiệm chỉ dành cho 1 tài khoản. Hãy chọn tài khoản khác để chuyển quyền Admin.")
         }
@@ -965,9 +1195,15 @@ object LocalTestBackend : AppBackend {
             accounts.firstOrNull { it.id == userId }?.displayName = fullName.trim()
         }
         if (isSystemAdmin == true) {
-            membersList.forEach { it.isSystemAdmin = (it.userId == userId) }
+            globalAdminUserId = userId
+            stores.values.forEach { s -> s.membersList.forEach { it.isSystemAdmin = (it.userId == userId) } }
         }
-        logAudit(u, "workspace_members.update", "workspace_members", userId)
+        logAudit(
+            u,
+            if (status == "dismissed") "workspace_members.dismiss" else "workspace_members.update",
+            "workspace_members",
+            userId,
+        )
     }
 
     @Synchronized
@@ -1092,9 +1328,8 @@ object LocalTestBackend : AppBackend {
     override fun adminTransferStatus(accessToken: String, workspaceId: String): AdminTransferRequest? {
         checkWorkspace(workspaceId)
         val u = actor(accessToken)
-        val m = requireActiveMember(u.id)
         val req = pendingTransfer?.takeIf { it.status == "pending" } ?: return null
-        return if (req.toUserId == u.id || req.fromUserId == u.id || m.role == "owner" || m.role == "admin" || m.isSystemAdmin) req else null
+        return if (req.toUserId == u.id || req.fromUserId == u.id || u.id == globalAdminUserId) req else null
     }
 
     @Synchronized
@@ -1102,14 +1337,16 @@ object LocalTestBackend : AppBackend {
         checkWorkspace(workspaceId)
         val (u, _) = requireAdminUser(accessToken)
         if (targetUserId == u.id) throw BackendFailure(422, "Không thể chuyển giao quyền Admin cho chính tài khoản hiện tại.")
-        val targetMember = membersList.firstOrNull { it.userId == targetUserId && it.status == "active" }
-            ?: throw BackendFailure(404, "Không tìm thấy thành viên đang hoạt động.")
-        val targetAcc = accounts.firstOrNull { it.id == targetMember.userId }
+        val targetEntry = stores.values.firstNotNullOfOrNull { s ->
+            s.membersList.firstOrNull { it.userId == targetUserId && it.status == "active" }?.let { s to it }
+        } ?: throw BackendFailure(404, "Không tìm thấy thành viên đang hoạt động.")
+        val (targetStore, _) = targetEntry
+        val targetAcc = accounts.firstOrNull { it.id == targetUserId }
         val fromName = u.displayName.ifBlank { u.email.substringBefore("@").ifBlank { "Admin" } }
         val toName = targetAcc?.displayName?.ifBlank { null } ?: targetAcc?.email?.substringBefore("@") ?: "Thành viên"
         val created = AdminTransferRequest(
             id = uuid(),
-            workspaceId = workspaceId,
+            workspaceId = targetStore.id,
             fromUserId = u.id,
             fromUserName = fromName,
             toUserId = targetUserId,
@@ -1118,6 +1355,7 @@ object LocalTestBackend : AppBackend {
             createdAt = nowTs(),
         )
         pendingTransfer = created
+        activeStore = targetStore
         logAudit(u, "admin_transfer.requested", "admin_transfer_requests", created.id)
         return created
     }
@@ -1126,7 +1364,8 @@ object LocalTestBackend : AppBackend {
     override fun respondAdminTransfer(accessToken: String, workspaceId: String, requestId: String, accept: Boolean) {
         checkWorkspace(workspaceId)
         val u = actor(accessToken)
-        val recipient = requireActiveMember(u.id)
+        val recipientExists = stores.values.any { s -> s.membersList.any { it.userId == u.id && it.status == "active" } }
+        if (!recipientExists) throw BackendFailure(403, "Tài khoản nhận không thuộc Ban quản trị nào.")
         val req = pendingTransfer?.takeIf { it.id == requestId && it.status == "pending" }
             ?: throw BackendFailure(409, "Yêu cầu chuyển giao không còn hiệu lực.")
         if (req.toUserId != u.id) throw BackendFailure(403, "Chỉ tài khoản nhận chuyển giao mới được xác nhận.")
@@ -1135,21 +1374,14 @@ object LocalTestBackend : AppBackend {
             logAudit(u, "admin_transfer.rejected", "admin_transfer_requests", req.id)
             return
         }
-        membersList.forEach { m ->
-            if (m.userId != req.toUserId) {
-                m.isSystemAdmin = false
-                if (m.userId == req.fromUserId || m.role == "owner") {
+        globalAdminUserId = u.id
+        stores.values.forEach { s ->
+            s.membersList.forEach { m ->
+                m.isSystemAdmin = (m.userId == u.id)
+                if (m.role == "owner" && m.userId != u.id) {
                     m.role = "editor"
                 }
-                if (m.userId == req.fromUserId && m.boardPosition in listOf("Trưởng ban", "Phó ban")) {
-                    m.boardPosition = "Thành viên"
-                }
             }
-        }
-        recipient.role = "owner"
-        recipient.isSystemAdmin = true
-        if (recipient.boardPosition.isBlank() || recipient.boardPosition == "Thành viên") {
-            recipient.boardPosition = "Trưởng ban"
         }
         pendingTransfer = req.copy(status = "accepted")
         logAudit(u, "admin_transfer.accepted", "admin_transfer_requests", req.id)
@@ -1272,8 +1504,7 @@ object LocalTestBackend : AppBackend {
     @Synchronized
     override fun updateBuilding(accessToken: String, workspaceId: String, updatedAt: String?, payload: JSONObject): BuildingProfile {
         checkWorkspace(workspaceId); val u = requirePerm(accessToken, "building", "update")
-        val actorMember = requireActiveMember(u.id)
-        if (!actorMember.isSystemAdmin && actorMember.role != "owner" && actorMember.role != "admin") {
+        if (u.id != globalAdminUserId) {
             throw BackendFailure(403, "Chỉ tài khoản Admin mới được cập nhật thông tin vận hành và chung cư.")
         }
         val cur = building ?: throw BackendFailure(404, "Chưa có hồ sơ tòa nhà.")
@@ -1899,6 +2130,7 @@ object LocalTestBackend : AppBackend {
             category = if (payload.has("category")) payload.str("category") else cur.category,
             status = if (payload.has("status")) payload.str("status") else cur.status,
             vendor = if (payload.has("vendor")) payload.str("vendor") else cur.vendor,
+            systemId = if (payload.has("system_id")) payload.str("system_id") else cur.systemId,
             notes = if (payload.has("notes")) payload.str("notes") else cur.notes,
             updatedAt = nowTs(),
         )
@@ -2151,6 +2383,11 @@ object LocalTestBackend : AppBackend {
         val cur = issuesList[idx]
         if (cur.updatedAt != updatedAt) throw BackendFailure(409, "Sự cố đã thay đổi.")
         val nextStatus = if (payload.has("status")) payload.str("status") else cur.status
+        val nextResolvedAt = when {
+            payload.has("resolved_at") -> payload.str("resolved_at")
+            nextStatus in listOf("resolved", "closed") && cur.resolvedAt.isBlank() -> nowTs()
+            else -> cur.resolvedAt
+        }
         val next = cur.copy(
             title = if (payload.has("title")) payload.str("title") else cur.title,
             description = if (payload.has("description")) payload.str("description") else cur.description,
@@ -2158,7 +2395,7 @@ object LocalTestBackend : AppBackend {
             status = nextStatus,
             responsibleParty = if (payload.has("responsible_party")) payload.str("responsible_party") else cur.responsibleParty,
             resolutionDetails = if (payload.has("resolution_details")) payload.str("resolution_details") else cur.resolutionDetails,
-            resolvedAt = if (nextStatus in listOf("resolved", "closed") && cur.resolvedAt.isBlank()) nowTs() else cur.resolvedAt,
+            resolvedAt = nextResolvedAt,
             updatedAt = nowTs(),
         )
         issuesList[idx] = next; logAudit(u, "issues.update", "issues", id); return next

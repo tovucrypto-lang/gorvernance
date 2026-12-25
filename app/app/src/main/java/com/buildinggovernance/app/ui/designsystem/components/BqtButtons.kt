@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,7 +16,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.buildinggovernance.app.ui.designsystem.style.BqtTheme
 
@@ -244,6 +248,41 @@ fun BqtSmallActionButton(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(vertical = 1.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Circular action icon button (`radius-full` circle) used for Edit/Update and Filter icon actions.
+ */
+@Composable
+fun BqtCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    size: Dp = BqtTheme.sizes.minTouchTarget,
+    containerColor: Color = BqtTheme.colors.brand.primarySubtle,
+    borderColor: Color = BqtTheme.colors.brand.primary.copy(alpha = 0.25f),
+    iconTint: Color = BqtTheme.colors.brand.primary,
+) {
+    Surface(
+        color = containerColor,
+        shape = BqtTheme.radius.fullShape,
+        border = BorderStroke(BqtTheme.strokes.card, borderColor),
+        modifier = modifier.size(size),
+    ) {
+        IconButton(
+            enabled = enabled,
+            onClick = onClick,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = iconTint,
             )
         }
     }

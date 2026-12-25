@@ -69,13 +69,21 @@ private fun BuildingGovernanceRoot(uiState: AppUiState, viewModel: AppViewModel)
                 when {
                     uiState.session == null -> LoginScreen(viewModel)
                     uiState.loadingProfile && uiState.me == null -> {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding(),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             CircularProgressIndicator(color = BqtTheme.colors.brand.primary)
                         }
                     }
                     uiState.profileError != null && uiState.me == null -> {
                         Column(
-                            modifier = Modifier.fillMaxSize().padding(BqtTheme.spacing.space6),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .padding(BqtTheme.spacing.space6),
                             verticalArrangement = Arrangement.Center,
                         ) {
                             Text(
@@ -106,7 +114,16 @@ private fun BuildingGovernanceRoot(uiState: AppUiState, viewModel: AppViewModel)
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .imePadding()
-                        .padding(horizontal = 20.dp, vertical = 104.dp),
+                        .padding(
+                            start = 20.dp,
+                            end = 20.dp,
+                            top = 20.dp,
+                            bottom = if (uiState.session != null && uiState.activeWorkspace != null && uiState.overlay == OverlayDestination.None) {
+                                104.dp
+                            } else {
+                                24.dp
+                            },
+                        ),
                 )
             }
         }
@@ -144,179 +161,158 @@ private fun WorkspaceMainShell(uiState: AppUiState, viewModel: AppViewModel) {
         }
     }
 
-    when (overlay) {
-        is OverlayDestination.FloorApartments -> {
-            FloorApartmentsScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                towerId = overlay.towerId,
-                towerCode = overlay.towerCode,
-                floorId = overlay.floorId,
-                floorNumber = overlay.floorNumber,
-            ) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.TowerDetail -> {
-            TowerDetailScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                towerId = overlay.towerId,
-            ) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.ApartmentForm -> {
-            ApartmentFormScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                apartmentId = overlay.apartmentId,
-                defaultTowerId = overlay.towerId,
-                defaultFloorId = overlay.floorId,
-            ) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.Tasks -> {
-            TasksScreen(uiState, viewModel, includeMaintenance = overlay.includeMaintenance) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.TaskCreate -> {
-            TaskFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.TaskEdit -> {
-            TaskFormScreen(uiState, viewModel, existing = overlay.task) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AccountSettings -> {
-            AccountSettingsScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.HomeWallpaperSettings -> {
-            HomeWallpaperSettingsScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.ChangePassword -> {
-            ChangePasswordScreen(viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminBuildingInfo -> {
-            AdminBuildingInfoScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminSystemFormat -> {
-            AdminSystemFormatScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.FinanceFundDetail -> {
-            FinanceFundDetailScreen(uiState, viewModel, overlay.fundKind) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.FundTransactionCreate -> {
-            FundTransactionFormScreen(uiState, viewModel, fixedFund = overlay.fund) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.FundTransactionEdit -> {
-            FundTransactionFormScreen(uiState, viewModel, fixedFund = overlay.fund, existing = overlay.transaction) {
-                viewModel.closeOverlay()
+    if (overlay != OverlayDestination.None) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+        ) {
+            when (overlay) {
+                is OverlayDestination.FloorApartments -> {
+                    FloorApartmentsScreen(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        towerId = overlay.towerId,
+                        towerCode = overlay.towerCode,
+                        floorId = overlay.floorId,
+                        floorNumber = overlay.floorNumber,
+                    ) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.TowerDetail -> {
+                    TowerDetailScreen(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        towerId = overlay.towerId,
+                    ) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.ApartmentForm -> {
+                    ApartmentFormScreen(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        apartmentId = overlay.apartmentId,
+                        defaultTowerId = overlay.towerId,
+                        defaultFloorId = overlay.floorId,
+                    ) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.Tasks -> {
+                    TasksScreen(uiState, viewModel, includeMaintenance = overlay.includeMaintenance) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.TaskCreate -> {
+                    TaskFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.TaskEdit -> {
+                    TaskFormScreen(uiState, viewModel, existing = overlay.task) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AccountSettings -> {
+                    AccountSettingsScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.HomeWallpaperSettings -> {
+                    HomeWallpaperSettingsScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.ChangePassword -> {
+                    ChangePasswordScreen(viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminBuildingInfo -> {
+                    AdminBuildingInfoScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.AdminBuildingDetail -> {
+                    AdminBuildingDetailScreen(uiState, viewModel, overlay.workspaceId) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.AdminBuildingEdit -> {
+                    AdminBuildingEditScreen(uiState, viewModel, overlay.workspaceId) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminSystemFormat -> {
+                    AdminSystemFormatScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.FinanceFundDetail -> {
+                    FinanceFundDetailScreen(uiState, viewModel, overlay.fundKind) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.FundTransactionCreate -> {
+                    FundTransactionFormScreen(uiState, viewModel, fixedFund = overlay.fund) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.FundTransactionEdit -> {
+                    FundTransactionFormScreen(uiState, viewModel, fixedFund = overlay.fund, existing = overlay.transaction) {
+                        viewModel.closeOverlay()
+                    }
+                }
+                OverlayDestination.FinanceMaintenanceDetail -> {
+                    FinanceMaintenanceDetailScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.MaintenanceSpendingList -> {
+                    MaintenanceSpendingListScreen(uiState, viewModel, year = overlay.year) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.MaintenanceSpendingCreate -> {
+                    MaintenanceSpendingFormScreen(uiState, viewModel, year = overlay.year) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.MaintenanceSpendingEdit -> {
+                    MaintenanceSpendingFormScreen(uiState, viewModel, year = overlay.year, existing = overlay.spending) {
+                        viewModel.closeOverlay()
+                    }
+                }
+                OverlayDestination.OperationsSystems -> {
+                    OperationsSystemsScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.SystemCreate -> {
+                    SystemFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.SystemEdit -> {
+                    SystemFormScreen(uiState, viewModel, existing = overlay.system) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.OperationsMaintenance -> {
+                    OperationsMaintenanceScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.MaintenanceCreate -> {
+                    MaintenanceFormScreen(uiState, viewModel, defaultSystemId = overlay.defaultSystemId) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.MaintenanceEdit -> {
+                    MaintenanceFormScreen(uiState, viewModel, existing = overlay.record) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.OperationsIssues -> {
+                    OperationsIssuesScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.IssueCreate -> {
+                    IssueFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.IssueEdit -> {
+                    IssueFormScreen(uiState, viewModel, existing = overlay.issue) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.QuickCapture -> {
+                    QuickCaptureScreen(uiState, viewModel, overlay.initialType) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.Attachments -> {
+                    AttachmentsScreen(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        relatedEntityType = overlay.entityType,
+                        relatedEntityId = overlay.entityId,
+                        relatedEntityLabel = overlay.label,
+                    ) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminMembers -> {
+                    AdminMembersScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminTransfer -> {
+                    AdminTransferScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                is OverlayDestination.AdminMemberAdd -> {
+                    AdminMemberAddScreen(uiState, viewModel, overlay.workspaceId) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminPermissionsMatrix -> {
+                    AdminPermissionsMatrixScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminCatalogs -> {
+                    AdminCatalogsScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminAudit -> {
+                    AdminAuditScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.AdminBackup -> {
+                    AdminBackupScreen(uiState, viewModel) { viewModel.closeOverlay() }
+                }
+                OverlayDestination.None -> Unit
             }
-            return
         }
-        OverlayDestination.FinanceMaintenanceDetail -> {
-            FinanceMaintenanceDetailScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.MaintenanceSpendingList -> {
-            MaintenanceSpendingListScreen(uiState, viewModel, year = overlay.year) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.MaintenanceSpendingCreate -> {
-            MaintenanceSpendingFormScreen(uiState, viewModel, year = overlay.year) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.MaintenanceSpendingEdit -> {
-            MaintenanceSpendingFormScreen(uiState, viewModel, year = overlay.year, existing = overlay.spending) {
-                viewModel.closeOverlay()
-            }
-            return
-        }
-        OverlayDestination.OperationsSystems -> {
-            OperationsSystemsScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.SystemCreate -> {
-            SystemFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.SystemEdit -> {
-            SystemFormScreen(uiState, viewModel, existing = overlay.system) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.OperationsMaintenance -> {
-            OperationsMaintenanceScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.MaintenanceCreate -> {
-            MaintenanceFormScreen(uiState, viewModel, defaultSystemId = overlay.defaultSystemId) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.MaintenanceEdit -> {
-            MaintenanceFormScreen(uiState, viewModel, existing = overlay.record) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.OperationsIssues -> {
-            OperationsIssuesScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.IssueCreate -> {
-            IssueFormScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.IssueEdit -> {
-            IssueFormScreen(uiState, viewModel, existing = overlay.issue) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.QuickCapture -> {
-            QuickCaptureScreen(uiState, viewModel, overlay.initialType) { viewModel.closeOverlay() }
-            return
-        }
-        is OverlayDestination.Attachments -> {
-            AttachmentsScreen(
-                uiState = uiState,
-                viewModel = viewModel,
-                relatedEntityType = overlay.entityType,
-                relatedEntityId = overlay.entityId,
-                relatedEntityLabel = overlay.label,
-            ) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminMembers -> {
-            AdminMembersScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminTransfer -> {
-            AdminTransferScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminMemberAdd -> {
-            AdminMemberAddScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminPermissionsMatrix -> {
-            AdminPermissionsMatrixScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminCatalogs -> {
-            AdminCatalogsScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminAudit -> {
-            AdminAuditScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.AdminBackup -> {
-            AdminBackupScreen(uiState, viewModel) { viewModel.closeOverlay() }
-            return
-        }
-        OverlayDestination.None -> Unit
+        return
     }
 
     val destinations = buildList {

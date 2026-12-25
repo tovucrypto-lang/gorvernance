@@ -57,6 +57,8 @@ sealed class OverlayDestination {
     data object HomeWallpaperSettings : OverlayDestination()
     data object ChangePassword : OverlayDestination()
     data object AdminBuildingInfo : OverlayDestination()
+    data class AdminBuildingDetail(val workspaceId: String) : OverlayDestination()
+    data class AdminBuildingEdit(val workspaceId: String) : OverlayDestination()
     data object AdminSystemFormat : OverlayDestination()
     data class FinanceFundDetail(val fundKind: String) : OverlayDestination()
     data class FundTransactionCreate(val fund: FundItem) : OverlayDestination()
@@ -78,7 +80,7 @@ sealed class OverlayDestination {
     data class Attachments(val entityType: String? = null, val entityId: String? = null, val label: String? = null) : OverlayDestination()
     data object AdminMembers : OverlayDestination()
     data object AdminTransfer : OverlayDestination()
-    data object AdminMemberAdd : OverlayDestination()
+    data class AdminMemberAdd(val workspaceId: String = "") : OverlayDestination()
     data object AdminPermissionsMatrix : OverlayDestination()
     data object AdminCatalogs : OverlayDestination()
     data object AdminAudit : OverlayDestination()
@@ -93,6 +95,7 @@ data class AppUiState(
     val currentTab: MainTab = MainTab.Home,
     val overlay: OverlayDestination = OverlayDestination.None,
     val overlayBackStack: List<OverlayDestination> = emptyList(),
+    val selectedWorkspaceId: String = "",
     val selectedBuildingTowerId: String = "",
     val transientNotice: String? = null,
     val catalogs: List<CatalogItem> = emptyList(),
@@ -101,7 +104,8 @@ data class AppUiState(
     val formatSettings: SystemFormatSettings = SystemFormatSettings(),
     val homeWallpaper: HomeWallpaperSettings = HomeWallpaperSettings(),
 ) {
-    val activeWorkspace: WorkspaceInfo? get() = me?.workspaces?.firstOrNull()
+    val activeWorkspace: WorkspaceInfo?
+        get() = me?.workspaces?.firstOrNull { it.id == selectedWorkspaceId } ?: me?.workspaces?.firstOrNull()
     val workspaceId: String get() = activeWorkspace?.id.orEmpty()
     val isInAppSandbox: Boolean get() = BuildConfig.ALLOW_LOCAL_TEST && session?.useInAppSandbox == true
 }
@@ -329,17 +333,46 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun can(module: String, action: String): Boolean =
         _uiState.value.activeWorkspace?.can(module, action) ?: false
 
+    fun canAssignTasks(): Boolean =
+        _uiState.value.activeWorkspace?.canAssignTasks ?: false
+
+    fun selectWorkspace(workspaceId: String, clearOverlay: Boolean = true) {
+        val target = _uiState.value.me?.workspaces?.firstOrNull { it.id == workspaceId } ?: return
+        if (target.id == _uiState.value.workspaceId) {
+            if (clearOverlay) {
+                _uiState.value = _uiState.value.copy(
+                    overlay = OverlayDestination.None,
+                    overlayBackStack = emptyList(),
+                )
+            }
+            return
+        }
+        _uiState.value = _uiState.value.copy(
+            selectedWorkspaceId = target.id,
+            selectedBuildingTowerId = "",
+            overlay = if (clearOverlay) OverlayDestination.None else _uiState.value.overlay,
+            overlayBackStack = if (clearOverlay) emptyList() else _uiState.value.overlayBackStack,
+            catalogs = emptyList(),
+            assignees = emptyList(),
+        )
+        refreshCatalogs()
+        refreshAssignees()
+    }
+
     fun loadProfile() {
         val currentSession = _uiState.value.session ?: return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(loadingProfile = true, profileError = null)
             try {
                 val me = runAuthed { token, api -> api.me(token) }
-                val wsId = me.workspaces.firstOrNull()?.id.orEmpty()
+                val preferredId = _uiState.value.selectedWorkspaceId
+                val resolvedWs = me.workspaces.firstOrNull { it.id == preferredId } ?: me.workspaces.firstOrNull()
+                val wsId = resolvedWs?.id.orEmpty()
                 val catalogs = if (wsId.isNotBlank()) runAuthed { token, api -> api.catalogs(token, wsId) } else emptyList()
                 val assignees = if (wsId.isNotBlank()) runAuthed { token, api -> api.assignees(token, wsId) } else emptyList()
                 _uiState.value = _uiState.value.copy(
                     me = me,
+                    selectedWorkspaceId = wsId,
                     catalogs = catalogs,
                     assignees = assignees,
                     loadingProfile = false,

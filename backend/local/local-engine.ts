@@ -803,7 +803,7 @@ export function createLocalTestHarness(options?: { dataDir?: string; seeded?: bo
     maintFund.opening_balance_date = `${todayVnIso().slice(0, 4)}-01-01`;
     opFund.opening_balance = 450_000_000;
     opFund.opening_balance_date = `${todayVnIso().slice(0, 4)}-01-01`;
-    boardFund.opening_balance = 35_000_000;
+    boardFund.opening_balance = 0;
     boardFund.opening_balance_date = `${todayVnIso().slice(0, 4)}-01-01`;
 
     const yr = Number(todayVnIso().slice(0, 4));

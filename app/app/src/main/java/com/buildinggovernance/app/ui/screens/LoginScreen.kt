@@ -66,7 +66,8 @@ fun LoginScreen(viewModel: AppViewModel) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    val useInAppSandbox = BuildConfig.ALLOW_LOCAL_TEST && !BuildConfig.HAS_CLOUD_SECRETS
+    val useInAppSandbox = BuildConfig.ALLOW_LOCAL_TEST &&
+        (!BuildConfig.HAS_CLOUD_SECRETS || email.trim().endsWith(".local", ignoreCase = true))
     var isSubmitting by remember { mutableStateOf(false) }
     var infoMessage by remember { mutableStateOf<String?>(null) }
     var showForgotPassword by remember { mutableStateOf(false) }
@@ -486,7 +487,12 @@ fun JoinWorkspaceScreen(uiState: AppUiState, viewModel: AppViewModel) {
     val colors = BqtTheme.colors
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(BqtTheme.spacing.space6),
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(BqtTheme.spacing.space6),
         verticalArrangement = Arrangement.Center,
     ) {
         Text("Chờ tham gia Workspace", style = BqtTheme.typography.headingPage, color = colors.text.primary)

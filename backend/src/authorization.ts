@@ -2,25 +2,69 @@ import { ApiError } from "./errors";
 import { queryPath, supabaseRest } from "./supabase";
 import type { AuthenticatedUser, Env, PermissionAction, WorkspaceMembership } from "./types";
 
+export async function isGlobalAdmin(
+  env: Env,
+  accessToken: string,
+  user: AuthenticatedUser,
+): Promise<boolean> {
+  const rows = await supabaseRest<Array<{ user_id: string }>>(
+    env,
+    accessToken,
+    queryPath("system_admins", {
+      user_id: `eq.${user.id}`,
+      limit: "1",
+    }, "user_id"),
+  );
+  return Boolean(rows[0]?.user_id);
+}
+
+export async function requireGlobalAdmin(
+  env: Env,
+  accessToken: string,
+  user: AuthenticatedUser,
+): Promise<void> {
+  if (!(await isGlobalAdmin(env, accessToken, user))) {
+    throw new ApiError(403, "admin_required", "Thao tác này chỉ dành cho Admin chung hệ thống.");
+  }
+}
+
 export async function requireMembership(
   env: Env,
   accessToken: string,
   user: AuthenticatedUser,
   workspaceId: string,
 ): Promise<WorkspaceMembership> {
-  const rows = await supabaseRest<WorkspaceMembership[]>(
-    env,
-    accessToken,
-    queryPath("workspace_members", {
-      workspace_id: `eq.${workspaceId}`,
-      user_id: `eq.${user.id}`,
-      status: "eq.active",
-      limit: "1",
-    }, "workspace_id,user_id,role,status,board_position,is_system_admin"),
-  );
+  const [rows, globalAdmin] = await Promise.all([
+    supabaseRest<WorkspaceMembership[]>(
+      env,
+      accessToken,
+      queryPath("workspace_members", {
+        workspace_id: `eq.${workspaceId}`,
+        user_id: `eq.${user.id}`,
+        status: "eq.active",
+        limit: "1",
+      }, "workspace_id,user_id,role,status,board_position,is_system_admin"),
+    ),
+    isGlobalAdmin(env, accessToken, user),
+  ]);
   const membership = rows[0];
-  if (!membership) throw new ApiError(403, "workspace_access_denied", "Bạn không còn là thành viên workspace này.");
-  return membership;
+  if (membership) {
+    return {
+      ...membership,
+      is_system_admin: globalAdmin,
+    };
+  }
+  if (globalAdmin) {
+    return {
+      workspace_id: workspaceId,
+      user_id: user.id,
+      role: "admin",
+      status: "active",
+      board_position: "Admin chung",
+      is_system_admin: true,
+    };
+  }
+  throw new ApiError(403, "workspace_access_denied", "Bạn không thuộc Ban quản trị của chung cư này.");
 }
 
 export async function requirePermission(
@@ -32,7 +76,7 @@ export async function requirePermission(
   action: PermissionAction,
 ): Promise<WorkspaceMembership> {
   const membership = await requireMembership(env, accessToken, user, workspaceId);
-  if (membership.role === "owner" || membership.role === "admin" || membership.is_system_admin) return membership;
+  if (membership.is_system_admin) return membership;
 
   const boardPosition = membership.board_position?.trim() ?? "";
   const allRules = await supabaseRest<Array<{ role: string; allowed: boolean; updated_at?: string }>>(
@@ -75,9 +119,8 @@ export async function requireAdmin(
   workspaceId: string,
 ): Promise<WorkspaceMembership> {
   const membership = await requireMembership(env, accessToken, user, workspaceId);
-  if (membership.role !== "owner" && membership.role !== "admin" && !membership.is_system_admin) {
-    throw new ApiError(403, "admin_required", "Thao tác này chỉ dành cho Owner hoặc Admin.");
+  if (!membership.is_system_admin) {
+    throw new ApiError(403, "admin_required", "Thao tác này chỉ dành cho Admin chung hệ thống.");
   }
   return membership;
 }
-
