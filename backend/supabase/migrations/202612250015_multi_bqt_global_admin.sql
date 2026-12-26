@@ -47,15 +47,21 @@ limit 1
 on conflict (user_id) do nothing;
 
 -- Sync workspace_members.is_system_admin cleanly with system_admins
-update public.workspace_members m
-set is_system_admin = exists (
-  select 1 from public.system_admins sa where sa.user_id = m.user_id
-),
-role = case
-  when m.role = 'owner' and not exists (select 1 from public.system_admins sa where sa.user_id = m.user_id)
-    then 'editor'::public.workspace_role
-  else m.role
+do $$
+begin
+  perform set_config('app.clearing_pending_connection', '1', true);
+  update public.workspace_members m
+  set is_system_admin = exists (
+    select 1 from public.system_admins sa where sa.user_id = m.user_id
+  ),
+  role = case
+    when m.role = 'owner' and not exists (select 1 from public.system_admins sa where sa.user_id = m.user_id)
+      then 'editor'::public.workspace_role
+    else m.role
+  end;
+  perform set_config('app.clearing_pending_connection', '0', true);
 end;
+$$;
 
 -- 2. Redefine authorization helpers in app_private
 create or replace function app_private.is_workspace_member(p_workspace_id uuid)
